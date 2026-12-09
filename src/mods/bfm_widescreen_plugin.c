@@ -37,8 +37,11 @@ static void bfm_visible_test_entry(CPUState* cpu, uint32_t address) {
     (void)address;
     const int32_t margin = psx_mod_widescreen_x_margin();
     const uint32_t window = cpu->gpr[4];
-    psx_mod_counter_add("bfm.widescreen.visible_test_calls", 1);
-    if (margin <= 0 || window == BFM_ALWAYS_VISIBLE) return;
+    if (margin <= 0) return;
+    if (window == BFM_ALWAYS_VISIBLE) {
+        psx_mod_counter_add("bfm.widescreen.visible_test_always", 1);
+        return;
+    }
     const int32_t half_x = (int16_t)(window & 0xFFFFu);
     if (half_x <= 0) return;
     int32_t wide_x = half_x + margin;
@@ -47,7 +50,50 @@ static void bfm_visible_test_entry(CPUState* cpu, uint32_t address) {
     psx_mod_counter_add("bfm.widescreen.visible_test_widened", 1);
 }
 
+/*
+ * 0x8017C294 in the field overlay (Chapter 1 forest; not in the main EXE):
+ * the terrain renderer (0x8017C974) asks it for the ground footprint of the
+ * view. a0 points at the view's screen rectangle, signed halfwords
+ * {x, y, w, h} = {-160, -120, 320, 240} at 0x801DA9A0; the function casts
+ * the four corners onto the ground and returns the footprint's world
+ * rectangle, and the renderer walks only the map cells inside it. A wide
+ * view needs the footprint of the wide screen, so a0 is pointed at a copy
+ * of the rectangle that is m pixels wider on each side. The game's own
+ * rectangle is not written. Another overlay can hold other code at this
+ * address, so the hook acts only on this function's words and on a centred
+ * rectangle.
+ */
+#define BFM_FOOTPRINT 0x8017C294u
+static uint32_t s_wide_view_rect; /* guest address of the widened copy */
+
+static int bfm_footprint_is_forest_function(void) {
+    return psx_mod_read_word(BFM_FOOTPRINT) == 0x27BDFEC8u &&        /* addiu sp,sp,-0x138 */
+           psx_mod_read_word(BFM_FOOTPRINT + 0x34u) == 0x84820004u && /* lh v0,4(a0) */
+           psx_mod_read_word(BFM_FOOTPRINT + 0x38u) == 0x84950000u;  /* lh s5,0(a0) */
+}
+
+static void bfm_footprint_entry(CPUState* cpu, uint32_t address) {
+    (void)address;
+    const int32_t margin = psx_mod_widescreen_x_margin();
+    if (margin <= 0 || s_wide_view_rect == 0 || !bfm_footprint_is_forest_function())
+        return;
+    const uint32_t rect = cpu->gpr[4];
+    const int32_t x = (int16_t)psx_mod_read_half(rect);
+    const int32_t w = (int16_t)psx_mod_read_half(rect + 4u);
+    if (w <= 0 || x != -(w / 2)) return;
+    int32_t wide_w = w + 2 * margin;
+    if (wide_w > 0x7FFF) wide_w = 0x7FFF;
+    psx_mod_write_half(s_wide_view_rect, (uint16_t)(int16_t)(-(wide_w / 2)));
+    psx_mod_write_half(s_wide_view_rect + 2u, psx_mod_read_half(rect + 2u));
+    psx_mod_write_half(s_wide_view_rect + 4u, (uint16_t)wide_w);
+    psx_mod_write_half(s_wide_view_rect + 6u, psx_mod_read_half(rect + 6u));
+    cpu->gpr[4] = s_wide_view_rect;
+    psx_mod_counter_add("bfm.widescreen.footprint_widened", 1);
+}
+
 static void bfm_widescreen_activate(void) {
+    if (s_wide_view_rect == 0)
+        s_wide_view_rect = psx_mod_alloc_guest_memory(8u, 8u);
     char aspect[16] = "";
     (void)psx_mod_current_option_value("aspect", aspect, sizeof aspect);
 
@@ -68,4 +114,6 @@ PSX_MOD_CONSTRUCTOR(bfm_register_widescreen_plugin) {
                                              bfm_widescreen_activate);
     (void)psx_mod_register_function_entry_plugin(
         "bfm.widescreen", BFM_VISIBLE_TEST, bfm_visible_test_entry);
+    (void)psx_mod_register_function_entry_plugin(
+        "bfm.widescreen", BFM_FOOTPRINT, bfm_footprint_entry);
 }
