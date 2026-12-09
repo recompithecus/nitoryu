@@ -38,6 +38,7 @@ for n, (w, h) in MAIN.items():
 CASES.update({
     'morning-thor': (1240, 1080, SESSION, 13.0),
     'newday-thor': (1240, 1080, SESSION, 29.0),
+    'hp125-thor': (1240, 1080, SESSION, 5.0),   # A8: HP 125/150
     'waiting-thor': (1240, 1080, SESSION, 0.2),
 })
 

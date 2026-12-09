@@ -29,6 +29,11 @@ const K = {
 };
 const ADV = 8, NARROW = 6, CELL_H = 9;
 const GLYPHS = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f·¤';
+const CLOCK = '0123456789:-';  // the clock sheets' order (tools/make-font.py)
+// The clock at multiple m: ink m native px a glyph pixel, a 1 px outline; neighbours share
+// one outline column, so a digit advances 6m + 1 and the colon 2m + 1. 'HH:MM': 4 digits, a colon.
+const clockW = m => 4 * (6 * m + 1) + 2 * m + 2;
+const clockH = m => 6 * m + 2;
 const FINDS = [['bincho', 'Bincho'], ['minku', 'Minku'], ['figures', 'Figures'], ['armor', 'Armor'], ['techniques', 'Techniques']];
 const FIND_ART = { bincho: 'bincho', minku: 'minku', figures: 'figure', armor: 'armor', techniques: 'technique' };
 const SCROLLS = { earth: 'Earth', water: 'Water', fire: 'Fire', wind: 'Wind', sky: 'Sky' };
@@ -40,9 +45,9 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // The day tier at clock multiple m, ruler pitch p (px per hour), tiredness inline or on its
 // own row. cw: the content width (ruler, clock line); w adds the marker's overhang.
 function dayBlock(m, p, inline) {
-    const line = inline ? 40 * m + K.GAP + K.TIRED_W : Math.max(40 * m, K.TIRED_W);
+    const line = inline ? clockW(m) + K.GAP + K.TIRED_W : Math.max(clockW(m), K.TIRED_W);
     const cw = Math.max(24 * p, line);
-    return { m, p, inline, cw, w: cw + 2 * K.OVERHANG, h: 8 * m + 22 + (inline ? 0 : 12) };
+    return { m, p, inline, cw, w: cw + 2 * K.OVERHANG, h: clockH(m) + 22 + (inline ? 0 : 12) };
 }
 
 // The ladder (§5.4) as a preference order: S first (outside), then the ruler pitch, then the
@@ -121,10 +126,10 @@ function plan(w, h, hud = true) {
 
 // The day tier's parts, relative to the canvas: clock, tiredness text and gauge, ruler, labels.
 function dayParts(d, x, y) {
-    const clock = box(x, y, 40 * d.m, 8 * d.m);
-    const tiredY = d.inline ? y + 8 * d.m - 8 : y + 8 * d.m + 4;
+    const ch = clockH(d.m), clock = box(x, y, clockW(d.m), ch);
+    const tiredY = d.inline ? y + ch - 8 : y + ch + 4;
     const tiredX = d.inline ? x + d.cw - K.TIRED_W : x;
-    const rulerY = y + 8 * d.m + 4 + (d.inline ? 0 : 12);
+    const rulerY = y + ch + 4 + (d.inline ? 0 : 12);
     return {
         clock, tired: box(tiredX, tiredY, 40, 8), gauge: box(tiredX + 43, tiredY + 2, 49, 4),
         ruler: box(x, rulerY, 24 * d.p, 8), labels: box(x, rulerY + 10, 24 * d.p, 8),
@@ -249,6 +254,16 @@ function gradient(out, x, y, w, h, stops, steps) {  // horizontal bands, top to 
 }
 // A glyph run: one sprite per glyph from the ink's sheet. adv 8 (the HUD face) or 6 (the
 // narrow Day line: a 7-wide clip, so neighbours overlap only on outline pixels).
+function clockRun(out, str, x, y, ink, m) {
+    const cell = 6 * m + 2;
+    for (const ch of str) {
+        const k = CLOCK.indexOf(ch), colon = ch === ':';
+        const sx = k * cell + (colon ? 2 * m : 0), sw = colon ? 2 * m + 2 : cell;
+        out.push({ x, y, w: sw, h: cell, sx, sy: 0, sw, sh: cell, src: `img:art/clock-${ink}-${m}.png` });
+        x += sw - 1;
+    }
+    return out;
+}
 function run(out, str, x, y, ink, m = 1, adv = ADV) {
     const clip = adv === ADV ? 8 : 7;
     for (let i = 0; i < str.length; i++) {
@@ -282,7 +297,7 @@ function drawHud(p, m, o) {
     run(o.text, cut(m.skill, 10), R.x, R.y + 22, 'blue');
     if (m.day != null) {
         run(o.text, 'Day:', R.x, R.y + 32, 'gold', 1, NARROW);
-        runRight(o.text, `${m.day} ${m.dow}`, R.x + 80, R.y + 32, 'gold', 1, NARROW);
+        runRight(o.text, `${m.day} ${m.dow}`, R.x + 82, R.y + 32, 'gold', 1, NARROW);  // g1: 3 px past the money digits
     }
     sprite(o.art, 'portrait', R.x + 84, R.y, 39, 39);
     o.strings.push(`HP·${m.hp[0]}/${m.hp[1]}`, `BP·${m.bp[0]}/${m.bp[1]}`, String(m.money), cut(m.skill, 10));
@@ -500,8 +515,8 @@ function tick(state, env) {
     mo.page = mem.page;
     const clock = [];
     const c = p.day.clock;
-    if (m.min == null || stale) run(clock, m.min == null ? '--:--' : clockText(m.min), c.x, c.y, 'quiet', p.m);
-    else run(clock, clockText(m.min), c.x, c.y, 'pale', p.m);
+    const quiet = m.min == null || stale;
+    clockRun(clock, m.min == null ? '--:--' : clockText(m.min), c.x, c.y, quiet ? 'quiet' : 'pale', p.m);
     const r = p.day.ruler;
     return {
         ready: true,

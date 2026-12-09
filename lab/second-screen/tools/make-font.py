@@ -7,16 +7,17 @@ x-height 4, descender 1, 1 px stems, a 1 px outline ring on the 8-neighbourhood)
 our own drawing, not the game's font: no game file is read.
 
 Output (view/art/):
-  font-<ink>.png  16 columns x 7 rows of 8x9 cells: ASCII 32..127, then the extra glyphs
+  font-<ink>.png  16 columns x 7 rows of 8x9 cells: ASCII 32..127, the extra glyphs, the clock's
   font.json       the metrics and the index of every glyph
 Each sheet bakes its ink: three gradient bands of 2 rows (rows 1-2, 3-4, 5-6; the
 descender row takes the last band) and its outline colour. Slint never tints or strokes.
 Usage: tools/make-font.py"""
 import json
+import os
 from pathlib import Path
 from PIL import Image
 
-OUT = Path(__file__).resolve().parent.parent / 'view' / 'art'
+OUT = Path(os.environ.get('ART_OUT') or Path(__file__).resolve().parent.parent / 'view' / 'art')
 CELL_W, CELL_H, COLS = 8, 9, 16
 
 # Inks (UI-DIRECTION.md §4.2): three bands top to bottom, then the outline.
@@ -134,6 +135,24 @@ EXTRA = {
     '·': ['', '', '..##', '..##'],
     '¤': ['#####', '..#..', '#####', '.#.#.', '.#.#.', '#####'],   # our money mark, not the game's
 }
+# The clock (§6.2): the face's digits with 2 px stems. The ink is pixel-tripled (or doubled)
+# on the native grid; the outline stays 1 native px, the panel's one stroke weight, and the
+# digits share one outline column between them, so the clock reads as one mass (A6).
+# Written to clock-<ink>-<m>.png: one row of cells (6m + 2 square), in BOLD's order.
+BOLD = {
+    '0': ['.####.', '##..##', '##..##', '##..##', '##..##', '.####.'],
+    '1': ['...##.', '..###.', '...##.', '...##.', '...##.', '.#####'],   # right of centre: it joins the next digit
+    '2': ['.####.', '##..##', '...##.', '..##..', '.##...', '######'],
+    '3': ['#####.', '....##', '..###.', '....##', '....##', '#####.'],
+    '4': ['...##.', '..###.', '.####.', '##.##.', '######', '...##.'],
+    '5': ['######', '##....', '#####.', '....##', '....##', '#####.'],
+    '6': ['.####.', '##....', '#####.', '##..##', '##..##', '.####.'],
+    '7': ['######', '....##', '...##.', '..##..', '..##..', '..##..'],
+    '8': ['.####.', '##..##', '.####.', '##..##', '##..##', '.####.'],
+    '9': ['.####.', '##..##', '##..##', '.#####', '....##', '.####.'],
+    ':': ['', '..##', '..##', '', '..##', '..##'],
+    '-': ['', '', '.####.', '.####.'],
+}
 ORDER = [chr(c) for c in range(32, 128)] + list(EXTRA)
 
 
@@ -176,9 +195,24 @@ def main():
         assert not xs or (min(xs) >= 1 and max(xs) <= 5), ch
     meta = {
         'cell': [CELL_W, CELL_H], 'cols': COLS, 'advance': 8, 'narrow_advance': 6, 'narrow_clip': 7,
-        'cap': 6, 'inks': sorted(INKS), 'glyphs': ''.join(ORDER),
+        'cap': 6, 'inks': sorted(INKS), 'glyphs': ''.join(ORDER), 'clock': ''.join(BOLD), 'clock_cell': '6m + 2',
         'colours': {k: v[0] + [v[1]] for k, v in INKS.items()} | {'money': MONEY[0] + [MONEY[1]]},
     }
+    for name in ('pale', 'quiet'):
+        bands, outline = INKS[name]
+        for m in (2, 3):
+            cell = 6 * m + 2
+            sheet = Image.new('RGBA', (cell * len(BOLD), cell), (0, 0, 0, 0))
+            for i, rows in enumerate(BOLD.values()):
+                ink = {(1 + x * m + dx, 1 + y * m + dy): y // 2
+                       for y, r in enumerate(rows) for x, c in enumerate(r) if c == '#'
+                       for dx in range(m) for dy in range(m)}
+                ring = {(x + dx, y + dy) for x, y in ink for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - set(ink)
+                for x, y in ring:
+                    sheet.putpixel((i * cell + x, y), hexrgb(outline))
+                for (x, y), band in ink.items():
+                    sheet.putpixel((i * cell + x, y), hexrgb(bands[band]))
+            sheet.save(OUT / f'clock-{name}-{m}.png')
     (OUT / 'font.json').write_text(json.dumps(meta, ensure_ascii=False, indent=1) + '\n')
     print('font sheets:', ', '.join(f'font-{n}.png' for n in INKS), f'({len(ORDER)} glyphs)')
 

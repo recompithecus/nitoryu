@@ -16,6 +16,8 @@
   "quiet"
  ],
  "glyphs": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·¤",
+ "clock": "0123456789:-",
+ "clock_cell": "6m + 2",
  "colours": {
   "pale": [
    "#f0f0f8",

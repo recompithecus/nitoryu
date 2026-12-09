@@ -12,11 +12,12 @@ Writes: dial.png, portrait.png (39x39), marker.png (9x9), item-*.png and scroll-
 (16x16), find-*.png (8x8), and palette.json (every declared colour, for check-look A2).
 Usage: tools/make-placeholders.py"""
 import json
+import os
 import math
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-OUT = Path(__file__).resolve().parent.parent / 'view' / 'art'
+OUT = Path(os.environ.get('ART_OUT') or Path(__file__).resolve().parent.parent / 'view' / 'art')
 GOLD = ['#181000', '#403008', '#503810', '#705010', '#988020', '#c09828', '#e8d038', '#f8f048']
 INK = '#181838'
 RIVET = '#e8e8c0'
@@ -25,14 +26,13 @@ RIVET = '#e8e8c0'
 RAMPS = {
     'gold': GOLD,
     'skin': ['#f8d8b0', '#f0a870', '#b06838'],        # declared: the portrait and Minku
-    'hair': ['#6098f8', '#5048c0', '#302880'],        # declared (light = ink.blue's low band)
-    'field': ['#98f830', '#30e030'],                  # the portrait's ground: ink.green bands
+    'hair': ['#6098f8', '#5048c0', INK],              # declared mid (light = ink.blue's low band, dark = the outline)
+    'field': ['#30e030', '#189018'],                  # the portrait's ground: ink.green's low band, declared shade
     'bread': ['#f8b000', '#f88800', '#705010'],       # the money ink and gold.3
     'glass': ['#f0f0f8', '#b8b8e0', '#7878b8'],       # ink.pale
     'label': ['#b8d8f8', '#6098f8', '#001898'],       # ink.blue
     'cheese': ['#f8f878', '#f8e030', '#c09828'],      # ink.gold and gold.5
     'mould': ['#98f830', '#30e030', '#202020'],       # ink.green and its outline
-    'paper': ['#f8f878', '#f8e030', '#c09828'],
     'charcoal': ['#7878b8', '#404040', '#202020'],
     'red': ['#f80000', '#a00000'],                    # hp.missing and its shade (declared)
     'white': ['#f8f8f8'],
@@ -133,15 +133,15 @@ def rim(s):
             if r > 18.5:
                 c = GOLD[0]
             elif r > 15.5:
-                c = GOLD[7] if lit > .55 else GOLD[6] if lit > 0 else GOLD[5] if lit > -.55 else GOLD[4]
+                c = GOLD[6] if lit > .6 else GOLD[5] if lit > 0 else GOLD[4] if lit > -.6 else GOLD[3]
             elif r > 14.5:
-                c = GOLD[1] if lit > -.3 else GOLD[3]
+                c = GOLD[1]
             else:
                 continue
             s.px[(x, y)] = c
     for clock in (1, 4, 7, 10):
         a = math.radians(clock * 30)
-        x, y = int(C + 17 * math.sin(a) - 1), int(C - 17 * math.cos(a) - 1)
+        x, y = int(C + 16.5 * math.sin(a) - 1), int(C - 16.5 * math.cos(a) - 1)
         s.paint({(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)}, RIVET)
         s.paint({(x + 1, y + 1)}, GOLD[4])
 
@@ -159,14 +159,15 @@ def dial():
         # sphere normal against a light from the top left and the front
         nz = math.sqrt(max(0.0, 1 - (r / 14.5) ** 2))
         lit = (-dx - dy) / 14.5 * .6 + nz * .8
-        c = GOLD[7] if lit > 1.0 else GOLD[6] if lit > .75 else GOLD[5] if lit > .45 else GOLD[4] if lit > .15 else GOLD[3]
+        c = (GOLD[7] if lit > 1.3 else GOLD[6] if lit > 1.1 else GOLD[5] if lit > .85 else GOLD[4] if lit > .55
+             else GOLD[3] if lit > .25 else GOLD[2] if lit > -.05 else GOLD[1])
         s.px[(x, y)] = c
     for gy in (17, 21):
         for x, y in disc():
             if y == gy:
                 s.px[(x, y)] = GOLD[1]
             if y == gy + 1 and s.px.get((x, y)) not in (None,):
-                s.px[(x, y)] = GOLD[7] if x < C else GOLD[6]
+                s.px[(x, y)] = GOLD[5] if x < C else GOLD[4]
     s.save('dial')
 
 
@@ -190,7 +191,7 @@ def portrait():
     for ex in (16, 24):                                                              # eyes
         s.paint({(ex, 23), (ex + 1, 23), (ex + 2, 23)}, INK)                         # lid
         s.paint({(ex, 24), (ex + 2, 24)}, RAMPS['white'][0])
-        s.paint({(ex + 1, 24), (ex + 1, 25)}, RAMPS['label'][2])
+        s.paint({(ex + 1, 24), (ex + 1, 25)}, INK)
         s.paint({(ex - 1, 21), (ex, 21), (ex + 1, 20), (ex + 2, 20)}, RAMPS['hair'][2])  # brows
     s.paint({(x, 29) for x in range(17, 27)}, INK)                                  # the grin
     s.paint({(x, 30) for x in range(17, 27)}, RAMPS['white'][0])
@@ -257,7 +258,7 @@ def milk(stage):
             parts = [(body, RAMPS['glass']), (cap, RAMPS['label'])]
         else:
             body = mask(16, 16, lambda d: (d.rectangle([6, 4, 9, 6], fill=1), d.ellipse([2, 6, 13, 14], fill=1)))
-            bubbles = mask(16, 16, lambda d: (d.ellipse([5, 0, 7, 2], fill=1), d.ellipse([9, 1, 11, 3], fill=1)))
+            bubbles = mask(16, 16, lambda d: (d.ellipse([5, 1, 7, 3], fill=1), d.ellipse([9, 2, 11, 4], fill=1)))
             parts = [(body, RAMPS['glass']), (bubbles, RAMPS['glass'])]
         s = item('milk', parts)
         s.paint({(x, y) for x in range(5, 11) for y in (9, 10)}, RAMPS['label'][1])
@@ -305,7 +306,7 @@ MARKS = {
 def scroll(name):
     paper = mask(16, 16, lambda d: d.rectangle([4, 3, 11, 12], fill=1))
     rods = mask(16, 16, lambda d: (d.rectangle([1, 2, 3, 13], fill=1), d.rectangle([12, 2, 14, 13], fill=1)))
-    s = item('scroll', [(paper, RAMPS['paper']), (rods, GOLD[6:3:-1])])
+    s = item('scroll', [(paper, RAMPS['glass']), (rods, GOLD[6:3:-1])])
     rows, ramp = MARKS[name]
     m = grid(rows, 8 - len(rows[0]) // 2 - 1 + 1, 8 - len(rows) // 2)['#']
     s.paint(m, ramp[1])
