@@ -484,7 +484,9 @@ function events(prev, m, prevScene, scene, t) {
 
 // ---- Tick ----------------------------------------------------------------------------------
 function tick(state, env) {
-    const t = env.t;
+    // Motion runs on the frame's present time (a 1/60 s grid), so a 2-frame flash lasts
+    // exactly 4 frames at 60 Hz (view.md); env.t is the fallback.
+    const t = env.present_t ?? env.t;
     const size = `${env.w}x${env.h}`;
     if (size !== mem.size) { mem.size = size; mem.sizeAt = t; mem.settled = false; }
     // Compositors resize a new window: draw nothing until the size holds 0.15 s.
@@ -523,8 +525,9 @@ function tick(state, env) {
         busy: mo.busy || (mem.discAt != null && !stale),
         s: p.S, ox: p.ox, oy: p.oy, cw: p.W, ch: p.H,
         base: o.base, art: o.art, text: o.text, clock, live: drawLive(p, m, mo),
-        'marker-on': mo.markerX != null,
-        'marker-x': mo.markerX == null ? 0 : r.x + mo.markerX - 4, 'marker-y': r.y - 1,
+        // The marker is a one-item list, so it moves in the same frame as the other lists
+        // (Slint shows a changed list one frame after a scalar set with it).
+        marker: mo.markerX == null ? [] : [{ x: r.x + mo.markerX - 4, y: r.y - 1, w: 9, h: 9, sx: 0, sy: 0, sw: 9, sh: 9, src: 'img:art/marker.png' }],
         hits: p.tabs.map(tb => ({ id: tb.id, ...tb.hit })),
     };
 }

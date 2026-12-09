@@ -50,9 +50,7 @@ export component Main inherits Window {
     in property <[R]> live;     // bars, ruler ticks, well flashes: the values that move
     in property <[Sp]> text;    // every glyph run but the clock
     in property <[Sp]> clock;   // the clock's glyphs, at 3x or 2x
-    in property <bool> marker-on;
-    in property <float> marker-x;
-    in property <float> marker-y;
+    in property <[Sp]> marker;  // the now marker (one item, or none without a clock)
     in property <[Hit]> hits;
     callback page(string);
 
@@ -62,12 +60,7 @@ export component Main inherits Window {
         Rects { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.base; }
         Sprites { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.art; }
         Rects { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.live; }
-        if root.marker-on: Image {
-            x: root.marker-x * root.s; y: root.marker-y * root.s; width: 9 * root.s; height: 9 * root.s;
-            source: @image-url("art/marker.png");
-            image-fit: fill;
-            image-rendering: pixelated;
-        }
+        Sprites { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.marker; }
         Sprites { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.text; }
         Sprites { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.clock; }
         for h in root.hits: TouchArea {

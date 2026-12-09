@@ -24,6 +24,7 @@
     {"at": 19.0, "label": "evening", "set": {"clock_rate": 40, "sleep": 0.62, "hp": [98, 150]}},
     {"at": 22.0, "label": "finds and scrolls", "set": {"bincho": 2, "minku": 1, "figures": 1,
       "scrolls": {"found": ["earth", "water", "fire"], "equipped": "earth"}}},
+    {"at": 24.0, "label": "tiredness passes 70 %", "set": {"sleep": 0.74}},
     {"at": 25.0, "label": "Musashi sleeps at the inn", "set": {"scene": "standby", "clock_rate": 0}},
     {"at": 28.0, "label": "Day 2 morning, rested", "set": {"scene": "field", "clock": {"day": 2, "dow": "Tue", "min": 420}, "clock_rate": 6,
       "sleep": 0.05, "hp": [150, 150], "bp": [150, 150], "drans": 1090, "bag": [

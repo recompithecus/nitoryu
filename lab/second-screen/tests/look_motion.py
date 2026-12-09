@@ -13,15 +13,18 @@ FPS = 30
 
 
 def frames(mp4, w, h):
-    proc = sp.Popen(['ffmpeg', '-loglevel', 'error', '-i', str(mp4), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+    proc = sp.Popen(['ffmpeg', '-loglevel', 'quiet', '-i', str(mp4), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
                     stdout=sp.PIPE)
     size = w * h * 3
-    while True:
-        buf = proc.stdout.read(size)
-        if len(buf) < size:
-            break
-        yield np.frombuffer(buf, np.uint8).reshape(h, w, 3)
-    proc.wait()
+    try:
+        while True:
+            buf = proc.stdout.read(size)
+            if len(buf) < size:
+                break
+            yield np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+    finally:   # a caller that stops early: end ffmpeg quietly
+        proc.kill()
+        proc.wait()
 
 
 def scr(p, b, pad=0):
@@ -73,23 +76,26 @@ def check(mp4, p, w=1240, h=1080):
             other.append(0)
         prev = f.astype(int)
     detail, ok = [], True
-    # The new day: the ticks lit for 2 cells, then the marker walks from 0 h to now in 12 +- 1.
+    # The new day: the ticks lit for 2 cells (within one), then the marker walks from 0 h to now in 12 +- 1.
     flashes = runs(n > 200 for n in lit)
     if len(flashes) != 1:
         return False, f'expected one tick flash, found {len(flashes)} {flashes}'
     at, cells = flashes[0]
-    ok &= cells == 2
+    ok &= abs(cells - 2) <= 1   # within one cell: the capture's 30 fps grid against 60 Hz frames (motion-mockup §4)
     detail.append(f'new day at {at / FPS:.2f} s: ticks lit {cells} cells')
-    seq = [m for m in marker[at:at + 30]]
-    end = seq[-1]
-    moving = [i for i in range(1, len(seq)) if seq[i] is not None and seq[i - 1] is not None and seq[i] != seq[i - 1]]
-    start_px = seq[cells] if seq[cells] is not None else None
-    walk = (moving[-1] - moving[0] + 1) if moving else 0
-    ok &= abs(walk - 12) <= 1 and start_px is not None and start_px <= 1
-    detail.append(f'marker {start_px} -> {end} px over {walk} cells (first step at cell {moving[0] if moving else None})')
-    # Item wells: each flash lasts 2 cells.
+    seq = marker[at:at + 45]
+    steps = [i for i in range(1, len(seq)) if seq[i] is not None and seq[i - 1] is not None and seq[i] != seq[i - 1]]
+    walk = 0
+    if steps:   # the first run of frames in which the marker moves, frame after frame
+        walk = 1
+        while walk < len(steps) and steps[walk] == steps[walk - 1] + 1:
+            walk += 1
+    start_px, end_px = seq[0], seq[steps[walk - 1]] if steps else seq[0]
+    ok &= abs(walk - 12) <= 1 and start_px is not None and start_px <= 1 and (not steps or steps[0] >= cells - 1)
+    detail.append(f'marker {start_px} -> {end_px} px over {walk} cells, from cell {steps[0] if steps else None}')
+    # Item wells: each flash lasts 2 cells (within one).
     wf = runs(n > 0 for n in wells)
-    ok &= bool(wf) and all(n == 2 for _, n in wf)
+    ok &= bool(wf) and all(abs(n - 2) <= 1 for _, n in wf)
     detail.append('well flashes ' + ', '.join(f'{s / FPS:.2f} s x{n}' for s, n in wf))
     # At rest: changes outside the clock, ruler, gauge and caption time come in single cells
     # (cuts at feed events), never as a run (no tween, no idle loop).

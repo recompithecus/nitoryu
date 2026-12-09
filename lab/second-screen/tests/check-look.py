@@ -486,7 +486,7 @@ def a15():
 
 
 def main():
-    want = set(sys.argv[1:]) or {f'A{i}' for i in range(1, 16)}
+    want = {a for a in sys.argv[1:] if a} or {f'A{i}' for i in range(1, 16)}   # aka.sh passes '' with no args
     checks = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'A6': a6, 'A7': a7, 'A8': a8, 'A9': a9,
               'A10': a10, 'A11': a11, 'A12': lambda: result('A12', *motion.check(OUT / 'take/take-1240x1080.mp4', plan_of(1240, 1080))),
               'A13': a13, 'A14': a14, 'A15': a15}
@@ -499,7 +499,7 @@ def main():
     LOOK.mkdir(parents=True, exist_ok=True)
     rows = ['| Check | Result | Detail |', '|---|---|---|'] + [f'| {c} | {r} | {d} |' for c, r, d in results]
     (LOOK / 'report.md').write_text('\n'.join(rows) + '\n')
-    sys.exit(0 if all(r == 'pass' for _, r, _ in results) else 1)
+    sys.exit(0 if results and all(r == 'pass' for _, r, _ in results) else 1)
 
 
 if __name__ == '__main__':

@@ -79,3 +79,53 @@ notices. P2 means a craft or copy defect.
   ITEMS window in the new direction is built from the CONFIG box until one does.
 - Mobbin references: the Mobbin tools are not available in this runtime. The references are the
   game's own screens and the Dread lab's direction and critique.
+
+## Round 2: the rebuild against UI-DIRECTION.md (A15)
+
+Reviewer: the builder (agent "rebuild"), 2026-12-09. This is the builder's own taste pass, done
+before hand-over as A15 asks. **The direction has not reviewed it yet**; its own round-2 pass
+should replace or confirm this one before Simon sees the renders.
+
+What I looked at: every still in `out/stills/` (40: the ladder of 9 sizes, the stress set of
+§11 at 1240×1080, 480×1080 and 1320×260, standby, error, the new day, HP 125/150), the take,
+the reduced clip, the six filmstrips, and the A1–A14 report (`out/look/report.md`).
+
+**Verdict: ready to show Simon as a mock-up**, with the open items below. Every finding of
+round 1 that the direction ranked P0 is closed by a measured check.
+
+| Round-1 finding | Now | Evidence |
+|---|---|---|
+| 1, 2: blue mass 68 %, empty boxes | one ITEMS window sized to its rows; blue 11.2 % on the Thor, 16.3 % at 480×1080; no body row run over 6 native px empty | A3, A4 |
+| 3: no hierarchy | the bold `19:48` is the largest blob after a 12 px blur; then the HP/BP bars; the window is the only blue | A6, A5 (3.0×) |
+| 4: five scales, 782 colours | one native canvas at one integer S at every size; 0 off-grid px in 40 stills; 56 colours, all declared | A1, A2 |
+| 5: TTF with a vector stroke | a bitmap face drawn by script, glyph runs from per-ink sheets, 1 native px outline | A7 (advance 8; the Day line 6, as measured on g1) |
+| 7: HP bar grey track | yellow is HP now, red is HP missing, no track | A8 (8 of 47 red at 125/150) |
+| 8: cut lists with room left | nothing cut or omitted while a row is free, in 72 state × size views | A9 |
+| 6, 9, 13, 16, 17, 18 | `ITEMS` only; no skill list; the game's food names; redrawn art; empty = 12 empty wells; `...` only in fixed fields | A9, A11 (23 words), A13 |
+| 11, 12: standby dim, no motion | standby freezes, no dim; one orchestrated new day, 2-frame flashes, no idle loop | A12, `DIRECTION.md` |
+
+Eye flow on `ideal-thor` (squint and blur): the clock first, then the yellow-red HP bar and the
+two gold dials at nearly the clock's weight, then the ITEMS window. That matches the table in
+§9 except that the dials sit closer to the clock than I would like: the clock's blob is 14.5k
+px against the portrait's 12.7k (A6 passes by 14 %).
+
+Open items, ranked:
+
+1. **The dials still pull hard** (P1). They are the game's shape and stay, but the portrait's
+   bright face and the left dial's gold sphere compete with the clock. A darker placeholder
+   portrait, or the real portrait art once decoded, should widen the A6 margin.
+2. **Long black bands between tiers** on the Thor (30 native px each, 120 screen px). This is
+   §5 rule 4 (slack goes to the gaps, never to a box), and black is the ground, but the panel
+   reads sparse in its lower third. If Simon wants it denser, the cheap move is a larger clock,
+   not a bigger box.
+3. **The tiredness gauge sits far from the clock** (P2): right-aligned on the clock line, it is
+   a long jump for the eye at 1240 wide.
+4. **Letter spacing reads airy** (P2) in words like `Bincho`: the face's letters are 5 px in an
+   8 px advance. The game's digits are 5 px too, but its capitals are wider (the `H` is 7 px on
+   g1). Widening the capitals is a font-script change, cheap to try.
+5. **Scroll icons are loud for the quiet tier** (P2): their gold rods form blobs under the blur.
+   The real scroll art will settle it.
+
+Not checked: anything on the Thor itself (size, brightness, distance); the game's own
+tiredness reading, pause sub-menu and portrait states (§14); the clock and dial colours on a
+real panel.
