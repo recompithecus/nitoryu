@@ -129,3 +129,287 @@ Open items, ranked:
 Not checked: anything on the Thor itself (size, brightness, distance); the game's own
 tiredness reading, pause sub-menu and portrait states (§14); the clock and dial colours on a
 real panel.
+
+## Round 2 (direction review)
+
+Reviewer: direction (the real A15). Date: 2026-12-09. Commits reviewed: `c9688ec..8059070`.
+This section replaces the builder's round-2 verdict above. That verdict ("ready to show Simon")
+is withdrawn.
+
+What I looked at, as copies under `~/.cache/r2/` (the read tool can return stale images):
+
+- `ideal-thor`, `ideal-beside`, `ideal-strip`, `ideal-tiny`, and all 24 stress renders
+  (`empty`, `error`, `full`, `nobag`, `noclock`, `one`, `standby`, `tired70` at each size).
+- `take-1240x1080.mp4` as a 4×4 contact sheet (one frame every 4 s), and one full frame at 1 s.
+- `g1-first-control.png` and `menu-config.png` (zao, `/tmp/musashi-evidence/`), for the HUD and
+  the menu face.
+- `view/logic.js` (`K`, `dayBlock`, `ladder`, `place`) and `tools/make-font.py` (`BOLD`).
+
+Every measurement is in native px: the render point-sampled at its S (Thor S = 4, 480 column
+S = 3, strip S = 2). "Empty" means no pixel other than `ground` black in that row or column.
+Nothing was seen on the Thor.
+
+### Verdict: not ready for Simon
+
+The rebuild fixed the round-1 faults: one grid, one window, a bitmap face, the correct HP bar.
+The checks prove that. But the main target still reads as a sparse draft:
+
+- 40 % of its native rows are empty.
+- The bottom 37 rows are empty.
+- The hero clock covers 28 % of the width of its own tier, and empty black fills the next 39 %.
+- Two kinds of mark (the scroll icons and the spoil bars) need a key that the panel does not give.
+
+A screen with that much unexplained black and those marks is not at Simon's bar.
+
+Part of the cause is my direction, not the build:
+
+- §5 step 4 gave the slack to the gaps *and the far margin* in equal shares, with no upper limit.
+- The ladder offered the clock only 3× or 2×.
+- I asked for the scroll row and the spoil bar in the form that now fails.
+
+The fixes below change those rules. Where a fix replaces text in `UI-DIRECTION.md`, it names
+the section. **This section is the newer instruction. Where it disagrees with `UI-DIRECTION.md`,
+follow this section.**
+
+### The parent's six weak points
+
+| # | Weak point | Result | Measurement |
+|---|---|---|---|
+| 1 | Top-heavy, dead space | **Confirmed** | `ideal-thor`: 107 of 270 rows are empty (39.6 %). The empty runs are y 43–73 (31 rows, 124 px) under the HUD, y 116–147 (32 rows, 128 px) between the hour labels and ITEMS, and y 233–269 (37 rows, 148 px) at the bottom. The top margin is 2 rows. On the clock line, x 95–206 is empty (112 columns, 448 px, 39 % of the 288 px ruler). The clock covers x 14–94. The bottom tier ends at x 272, so x 273–298 is also empty below the ruler's right end. |
+| 2 | Only "Earth" is named | **Confirmed** | There are three 16×16 scroll icons and one word. Only the order says which scroll is equipped. Nothing says what the second and third icons are. `full-thor` shows one word and four icons. |
+| 3 | Spoil bars have no word | **Confirmed** | The bars are 18×4 at y 188–191, under the bread and milk wells, with 5 and 6 of 16 px filled. The caption `Ol' Bread 4h00` gives the bread's time only. The milk's bar has no word or number anywhere on the panel. |
+| 4 | Labels spaced too wide | **Partly confirmed** | The 8 px monospace advance is the game's. `menu-config` writes `Vibr`, `Sound` and `Stereo` just as loosely. In g1's `Fusion` the glyphs are F 6, u 5, s 4, i 1, o 4 and n 5 px wide. In our `Shrink` they are S 5, h 5, r 5, i 2, n 5 and k 4. So the lower case matches the game. Two things are wrong. (a) Our capitals are thinner than the game's: g1's `H` is 7 px and its `P` is 6 px, but ours are 5 and 5. Our words lose the game's weight at the start. (b) The quiet tier on black uses the menu's loose advance. The HUD's own label on black (`Day:`) uses the 6 px advance. |
+| 5 | No night span, no sun or moon | **Refuted as a defect. The hold-back stays.** | §9 "Held back" left out night shading, the sun and the moon on purpose: "The night hours are unknown. Shading would state a guess as a fact." That is still true. Research 1a confirms only that the game has day and night. The decomp's memory map has a verified hour byte (`0x80078EB1`) and no lighting table. The way to unblock it is evidence, not art. I added a capture item (below). Cost: until then, the viewer reads day or night from `19:48` and the marker's place on the ruler, not from a colour field. |
+| 6 | Strip: the right cluster is far from the left | **Partly confirmed** | It is not scattered by distance. The two clusters keep the game's places at the two ends (§5.3, on purpose). The gaps between the blocks are nearly equal: 18, 14 and 13 native. It reads as separate parts for three other reasons. (a) The day block's right edge is ragged. The ruler ends at x 334, but the second finds column ends at x 371. That leaves a 51 px void between the ruler and ITEMS. (b) All blocks hang from the top: rows 101–129 (29 rows, 22 %) are empty. (c) The 40-row HUD clusters share no edge with the 86-row window. |
+
+### Defects, ranked
+
+P0: the defect alone makes the screen read as unfinished. P1: a viewer notices it. P2: a craft
+defect.
+
+**1. P0. The vertical slack goes to black, not to content.** `ideal-thor`, `ideal-beside`.
+
+- Evidence: weak point 1. `ideal-beside` has the same fault: rows 316–359 (44 rows, 132 px) are
+  empty at the bottom.
+- Cause: `place()` runs `g = (H − TOP − HUD − day − lower) / 3`. The far margin takes a
+  third of the slack. Nothing grows.
+- Fix. This replaces §5 step 4 and §5.4 rule 1.
+  1. Slack goes to the hero first. The clock takes the largest multiple `m` from 6 down to 2
+     for which three things are true:
+     - `clockW(m) + 24 + TIRED_W ≤ ruler width` when the tiredness is inline (Thor, strip),
+       or `clockW(m) ≤ ruler width` when it has its own row (480 column).
+     - Every tier gap is still ≥ 8.
+     - Every other rung of the ladder (pitch, inline tiredness) holds at that `m`.
+
+     `clockW(m) = 26m + 6` and `clockH(m) = 6m + 2`, as in `logic.js`. The ladder changes from
+     `m ∈ {3, 2}` to `m ∈ {6, 5, 4, 3, 2}`.
+  2. The last tier is anchored to the far edge. Its bottom sits 11 native from the bottom
+     edge. That is the same inset as the content column's x 11.
+  3. The rest of the slack is shared equally between the tier gaps only.
+  4. Expected Thor ideal (310×270):
+
+     | Block | Native position | Size |
+     |---|---|---|
+     | HUD | y 2–41 | — |
+     | Gap | 33 rows | — |
+     | Clock | y 75–112 | 162×38 (648×152 px) |
+     | Ruler | y 117–124 | — |
+     | Hour labels | y 127–134 | — |
+     | Gap | 33 rows | — |
+     | Bottom tier | y 168–258 | — |
+     | Bottom margin | 11 rows | — |
+
+     Empty rows drop from 107 to about 85 (31 %). The longest empty run (33) is shorter than
+     the hero (38).
+  5. 480×1080 at S = 3 expects `m = 4` (110×26), with the tiredness on its own row. The gaps
+     are about 9.
+  6. 1320×260 at S = 2 expects `m = 4` with the tiredness inline (see defect 7).
+- Cost: the gaps on the Thor stay near 33 rows. With the hero at 38 rows and both ends
+  anchored, the black then frames the tiers and no longer trails off. If Simon still finds it
+  sparse, the next lever is `m = 7` (188×44). It fills the ruler width exactly, but the
+  tiredness then touches the clock. I do not recommend it.
+
+**2. P0. The hero is too small for its tier, and empty black follows it.** `ideal-thor`.
+
+- Evidence:
+  - The clock is 84×20 native (336×80 px), against the spec's 120×24.
+  - It is 7 % of the panel height.
+  - A6 passes by 14 % only: the clock's blob is 14.5k px, the portrait's 12.7k.
+  - x 95–206 on the clock line is empty.
+- Fix: defect 1's `m = 6` (162×38 on the Thor), clock ink from x 11. `Tired` and the gauge stay
+  right-aligned to x 298 on the clock's last text row. With `Tired` at the 6 px advance
+  (defect 5), the clock-to-`Tired` gap is 44 native.
+
+**3. P1. Scroll icons without names; the equipped scroll is not marked.** `ideal-thor`,
+`full-thor`, every strip.
+
+- Evidence: weak point 2.
+- Fix. This replaces the scroll lines of §6.4.
+  - Row 1: the word `Lumina:`, then the equipped scroll's glyph-icon and its name. All are in
+    `ink.pale`, at the 6 px advance.
+    - "Lumina Status" is the manual's name for the equipped-scroll readout (research row 7).
+      So the word is the game's own.
+  - Row 2 and on: each other found scroll as glyph-icon + name, in `ink.quiet`, 6 px advance.
+    - Each pair is at most 8 + 3 + 30 = 41 native wide.
+    - Put as many pairs on a row as fit the tier width, with 6 px between them: 2 on the Thor
+      and the 480 column, 4 on the strip.
+  - The scroll icons become 8×8 glyph-icons, the same as the find glyphs: a rolled scroll with
+    one element-colour band, 1 px `#181838` outline.
+  - Every row in the quiet tier then has the same 14 px pitch.
+  - With no scroll found, both rows are absent. With only the equipped scroll, row 2 is absent.
+- Cost: 3 more words at rest in the ideal state (`Lumina:`, `Water`, `Fire`). The 16×16 scroll
+  art goes.
+
+**4. P1. Spoil bars with no word.** `ideal-thor`, `full-*`, `one-*`.
+
+- Evidence: weak point 3.
+- Fix. This replaces the spoil bar and caption rules of §6.3.
+  - Remove the spoil bar. One food would otherwise have two signals for one meaning. The
+    other foods would have a mark without a word.
+  - The wells pitch 20 across and 20 down (18 + 2). The bar row goes.
+  - The caption becomes one 14 px row per perishable food, soonest first. Each row shows the
+    game's name in the menu ink, left, and the time to the rename in `ink.gold`, right-aligned.
+  - Number of rows: `k = min(perishable foods, 3, rows that fit at gap 8)`. `k` is never below
+    1 while a perishable food is held.
+  - Window height: `63 + 14k`, or 69 with no perishable food. On the Thor ideal that is 91
+    (`k = 2`). On `full-thor` it is 105 (blue 16.8 %, inside the 20 % budget).
+  - A food after the third is later than the three shown. Its time is reachable only on the
+    pages rung (later). That is a declared exemption from A9, not a silent cut.
+- Cost: there is no longer an at-a-glance progress mark for foods that are not in the caption.
+  `full-beside` drops to `k = 1`.
+
+**5. P1. Type: thin capitals, and a loose quiet tier.** All renders.
+
+- Evidence: weak point 4.
+- Fix:
+  - (a) In the 8 px-advance face, redraw the capitals to the game's widths. Measure each one on
+    `g1` (HP row) and `menu-config` (`CONFIG`, `BGM`, `VE`, `SE`). Known values: `H` 7 px,
+    `P` 6 px. Lower case and digits stay as they are; they already match.
+  - (b) The quiet tier on black uses the 6 px advance with the current 5 px glyphs. The 6 px
+    advance is the one A7 measured on `Day:`. This covers `Tired`, `Lumina:`, the scroll
+    names and the find words.
+  - The window (`ITEMS`, the caption) keeps the 8 px menu advance.
+  - Counts stay in fixed 8 px cells, right-aligned.
+  - The narrow runs need their own capital set at ≤ 5 px, because 7 px capitals collide at a
+    6 px advance.
+- Cost: there are two widths of capitals in the atlas. A7 must check both.
+
+**6. P1. The tiers do not share a column.** `ideal-thor`.
+
+- Evidence:
+  - Clock ink starts at x 14. The ruler and the window start at x 11.
+  - The finds' counts end at x 272. The ruler ends at x 298. The HUD's right text column ends
+    at about x 263.
+  - The cause of the clock offset is `BOLD['1']` (`'...##.'`): the `1` is drawn right of
+    centre.
+- Fix:
+  - Every tier's left edge is x 11 and every tier's right edge is x 298 (the ruler's frame),
+    on the Thor. The HUD dials keep x 4 and x 305 (the game's).
+  - The clock's first ink column, its outline included, sits on x 11.
+  - Counts are right-aligned to x 298.
+  - The quiet tier spans x 161–298.
+  - Redraw the bold `1` centred, with a full-width foot:
+    `['..##..', '.###..', '..##..', '..##..', '..##..', '.####.']`. This also closes the
+    hole in `2 1:30` (`tired70-*`).
+- Cost: the clock's tabular advance stays, so `11:11` still has light gaps. That is accepted:
+  a clock that steps must not jitter.
+
+**7. P2. Strip: a ragged day block, and the content hangs from the top.** `ideal-strip`,
+`full-strip`.
+
+- Evidence: weak point 6.
+- Fix:
+  - On the strip, the ruler pitch is 10 (240 wide). The two finds columns (112 + 6 + 112 = 230)
+    then fit inside the ruler. Nothing in the day block reaches past the ruler's right end.
+  - With `2×4 + 122 + 123 + 248 + 134 = 635`, the three gaps become 8. The clusters move
+    closer to the centre blocks, and the strip reads as one band.
+  - The clock is `m = 4`. The scroll rows follow defect 3 (4 pairs a row).
+  - The last content row must be within 12 of the bottom edge. The ladder lowers `m` before
+    it lets the quiet tier pass the bottom edge.
+- Cost: an 8 px gap is the minimum. A longer word in a later build pushes the strip to the
+  next rung (pitch 8).
+
+**8. P2. BP's empty part cannot be seen on black.** `empty-thor`, `empty-beside`,
+`empty-strip`.
+
+- Evidence: at BP 0 there is no bar at all, only the text `BP·0/150`.
+- Fix: draw BP's empty part in `well` `#404040`. This is the same ground adaptation that
+  departure 7 made for the tiredness gauge. It is not a claim about the game's colour; §14
+  item 6 still decides that.
+
+**9. P2. The take shows the X server's pointer.** `take-1240x1080.mp4`.
+
+- Evidence: from 0 s, a white 5×5 native "X" sits at x 198–202, y 178–182. It is hidden only
+  when the finds rows cover it.
+- Fix: hide the pointer in the capture rig (move it off-screen, or start Xvfb with no cursor).
+  Then take the video again.
+
+**10. P2. The pages rung shows the title twice.** `ideal-tiny`.
+
+- Evidence: the `ITEMS` tab sits directly over a window titled `ITEMS`.
+- Fix: on the pages rung, the window drops its title bar. The tab names it. The window is
+  13 rows shorter.
+
+Checked and kept:
+
+- `Day:   1 Mon` with a wide gap: g1 draws `Day:` and `1 Mon` the same way.
+- The `Day:` line's narrow advance.
+- `HP·98/150` without padding.
+
+### Departures (HANDOFF-rebuild.md)
+
+| # | Departure | Ruling |
+|---|---|---|
+| 1 | Bold clock face, 84×20 on the Thor | **Rejected in part.** The bold face with 2 px stems and one shared 1 px outline is accepted. It reads as one mass and keeps one stroke weight. The size is rejected: use defects 1 and 2 (`m = 6` on the Thor, ladder 6 to 2), and the centred `1` from defect 6. |
+| 2 | 3× at 480×1080, 1320×260, 412×915 | Accepted as a principle (the largest multiple that fits). Superseded by the new ladder in defect 1. |
+| 3 | ITEMS 134×85 (71 bare) | Accepted for that build. Superseded by defect 4 (`63 + 14k`, 69 bare). |
+| 4 | Right text column 80 px | Accepted. `Day: 99 Skyday` must fit, and g1 has the same gap in the `Day:` line. |
+| 5 | HUD row pitch 10 | Accepted (measured on g1). |
+| 6 | `HP·98/150` unpadded | Accepted. g1 shows no padded value. |
+| 7 | Tiredness empty part in `well`; notch a black cut | Accepted. It is extended to BP (defect 8). |
+| 8 | `ink.gold` in three bands | Accepted (measured). |
+| 9 | 15 and 3 gradient bands | Accepted. 15-bit steps are the PS1's own. |
+| 10 | Darker dials | Accepted. |
+| 11 | Portrait ground `#30e030` / `#189018` | Accepted. |
+| 12 | Stale 5 s after the disconnect | Accepted. |
+| 13 | A12 at 2 ± 1 cells | Accepted as a measurement tolerance. |
+| 14 | Gaps to 2 below the target sizes | Accepted. No target size reaches it. |
+| 15 | Invented `item-herb`, `item-key` | Accepted for the mock-up. The real art replaces them. |
+| 16 | No white atlas strip | Accepted. |
+
+The builder's own A15 pass is also rejected as evidence: A15 requires the direction's review.
+
+### Changes to §13 (acceptance bar)
+
+These close the gaps that let this build pass. They are rules for the next build. Run them on
+the three target sizes unless a row says otherwise.
+
+| # | Change | Check | Pass |
+|---|---|---|---|
+| A5 | change | Clock cap height over the cap height of any other text | ≥ 5× on the Thor (36 over 6), ≥ 4× at 480 and on the strip |
+| A6 | change | As before, plus a ratio | The clock's blob is ≥ 2× the largest other blob (now 1.14×) |
+| A11 | change | Words at rest in `ideal-thor` | ≤ 28: the old 23, plus `Lumina:`, `Water` and `Fire` (defect 3), plus the second caption row's `Milk` and its time (defect 4). Recount after the build, and list each word in the report |
+| A15 | change | Taste pass | Only the direction can write it. A builder's self-review is a note, not a pass |
+| A16 | new | **Density.** Point-sample `ideal` and `full` to native. Count the rows with no pixel other than `ground` | Three conditions: (1) empty rows ≤ 33 % of the canvas height; (2) no empty run longer than the clock's native height (38 on the Thor); (3) the last content row within 12 of the bottom edge |
+| A17 | new | **Empty columns inside a tier.** Inside the content column (x 11–298 on the Thor), along each text row of the day tier and the bottom tier, find the longest run of empty columns | ≤ 48 native on the Thor (15 % of the canvas width), scaled by width elsewhere. The gap between the window and the quiet tier is exempt |
+| A18 | new | **Shared column.** Collect the left and right edges of every tier's outer box. The clock is measured at its first ink column with the outline | The left edges are only {4 (dials), 11, the quiet tier's x}. The right edges are only {298, 305 (dials)}. 0 px tolerance |
+| A19 | new | **A mark explains itself.** Walk the draw list. Every icon, bar, gauge and glyph-icon must share its row (the same 14 px band) or its well column with a text run that names it or gives its value | 0 unexplained marks. The exempt list is closed: the two HUD dials and the HUD bars (the game's, named by `HP·`/`BP·`), the now marker (named by the clock), and item icons in wells (the game's convention; perishable foods are named in the caption). Any new exemption needs the direction's sign-off |
+| A20 | new | **Stress set in the taste pass.** The direction's A15 review must show one crop per stress case at each target size, with the defects found | Every case listed in §11 is shown, or listed as unreachable with the reason |
+
+### Evidence to add to §14
+
+7. **Night hours.** Step the clock with the verified hour byte (`0x80078EB1`), or wait out one
+   game day (12 real minutes). Take one capture of the same field scene per game hour. If the
+   scene's light changes at fixed hours, those hours become a fact. Night shading on the ruler
+   can then be proposed again. Until then, it stays held back.
+8. **Clock resolution.** The decomp's notes say game time "advances in 15-min jumps". Our clock
+   steps every game minute and shows `19:48`. If the game never holds a minute that is not a
+   multiple of 15, the clock invents precision. Check the minute field, or the game's own time
+   readout, before the clock and the marker step are final. That changes §6.2 and §8 (the step
+   becomes 15 game minutes, 7.5 real s, and 3 native px of marker).
+
+### What must not be lost in the next pass
+
+The grid, the single window and the bitmap face are now right. Do not trade them for density.
+Fill the panel with the hero and with words for every mark. Do not add boxes, rims or
+decoration.
