@@ -1,0 +1,28 @@
+{
+  "_note": "Stress states for the mock-up stills (frontend-design stress set). 'at' picks one: 1 = empty lists and zero counts; 2 = many and long values; 3 = extreme numbers. Invented values; names are placeholders.",
+  "loop": 4,
+  "start": {
+    "valid": true, "scene": "field",
+    "clock": {"day": 1, "dow": "Mon", "min": 359}, "clock_rate": 0,
+    "hp": [0, 150], "bp": [0, 150], "sleep": 0, "drans": 0,
+    "fusion": {"active": null, "learned": []},
+    "bag": [], "bincho": 0, "scrolls": [], "figures": 0
+  },
+  "steps": [
+    {"at": 2, "set": {
+      "clock": {"day": 27, "dow": "Sun", "min": 1439}, "hp": [512, 999], "bp": [999, 999], "sleep": 1, "drans": 999999,
+      "fusion": {"active": "k", "learned": [
+        {"id": "a", "name": "Scan", "icon": "skill-a"}, {"id": "b", "name": "Shrink", "icon": "skill-b"},
+        {"id": "c", "name": "Fire", "icon": "skill-c"}, {"id": "d", "name": "Shield", "icon": "skill-d"},
+        {"id": "e", "name": "Poison", "icon": "skill-e"}, {"id": "f", "name": "Sleep", "icon": "skill-a"},
+        {"id": "g", "name": "Lightning", "icon": "skill-b"}, {"id": "h", "name": "Speed", "icon": "skill-c"},
+        {"id": "i", "name": "Heal", "icon": "skill-d"}, {"id": "j", "name": "Spit", "icon": "skill-e"},
+        {"id": "k", "name": "Supercalifragilistic", "icon": "skill-a"}]},
+      "bag": [
+        {"id": "bread", "name": "Bread", "stage": 0, "next_min": 1439}, {"id": "milk", "name": "Milk", "stage": 1, "next_min": 1},
+        {"id": "bread", "name": "Bread", "stage": 2, "next_min": null}, {"id": "milk", "name": "Milk", "stage": 2, "next_min": null},
+        {"id": "bread", "name": "Rice ball with a very long name", "stage": 1, "next_min": 59}],
+      "bincho": 99, "figures": 99, "scrolls": ["earth", "water", "fire", "wind", "sky"]}},
+    {"at": 3, "set": {"hp": [9999, 9999], "bp": [-5, 150], "drans": 99999999}}
+  ]
+}

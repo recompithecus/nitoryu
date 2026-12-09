@@ -1,0 +1,17 @@
+[package]
+name = "botw-companion"
+version = "0.1.0"
+edition = "2021"
+description = "Savage Wind lab (fork-only): live-reload second-screen companion (Slint view + QuickJS logic)"
+license = "MIT"
+
+[dependencies]
+slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg"] }
+slint-interpreter = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "internal"] }
+rquickjs = "=0.14.0"
+serde_json = "1"
+pollster = "0.4"
+
+[profile.release]
+opt-level = 2
+debug = false
