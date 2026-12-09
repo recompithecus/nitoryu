@@ -3,6 +3,7 @@
 """Render the mock-up with the real companion and the fake feed; run on aka (tools/aka.sh).
 
 Usage: tests/capture.py stills [case ...]   -> out/stills/<case>.png
+       tests/capture.py strip <mp4> <start> <seconds> <name> [crop] [fps]  -> a filmstrip
        tests/capture.py take                -> out/take/take-1240x1080.{mp4,gif}, filmstrip
        tests/capture.py reduced             -> out/take/reduced-1240x1080.mp4 (MOTION = false)
 A still freezes the feed at one second of a session, so every render is the same each run.
@@ -22,17 +23,22 @@ BIN = LAB / 'companion/result/bin/botw-companion'
 OUT = LAB / 'out'
 SESSION, STRESS = LAB / 'mock/session.json', LAB / 'mock/stress.json'
 
-# name: (w, h, session, second)
+# name: (w, h, session, second[, extra feed args, settle seconds])
 SIZES = {'thor': (1240, 1080), 'beside': (480, 1080), 'strip': (1320, 260), 'phone': (412, 915),
          'portrait': (1080, 1240), 'half': (620, 540), 'small': (400, 300), 'tiny': (180, 320), 'thin': (1320, 140)}
+MAIN = {'thor': (1240, 1080), 'beside': (480, 1080), 'strip': (1320, 260)}
+# The stress set (UI-DIRECTION.md section 11): mock/stress.json holds one state per second.
+STRESS_AT = {'empty': 1, 'one': 2, 'full': 3, 'tired70': 4, 'noclock': 5, 'nobag': 6, 'blank': 7}
 CASES = {f'ideal-{n}': (w, h, SESSION, 23.5) for n, (w, h) in SIZES.items()}
+for n, (w, h) in MAIN.items():
+    CASES[f'standby-{n}'] = (w, h, SESSION, 26.5)
+    CASES[f'error-{n}'] = (w, h, SESSION, 23.5, ['--stop-at', '3'], 7.0)   # the feed stops; 5 s later the clock is quiet
+    for k, at in STRESS_AT.items():
+        CASES[f'{k}-{n}'] = (w, h, STRESS, at)
 CASES.update({
     'morning-thor': (1240, 1080, SESSION, 13.0),
-    'standby-thor': (1240, 1080, SESSION, 26.5),
+    'newday-thor': (1240, 1080, SESSION, 29.0),
     'waiting-thor': (1240, 1080, SESSION, 0.2),
-    'empty-thor': (1240, 1080, STRESS, 1.0), 'empty-beside': (480, 1080, STRESS, 1.0), 'empty-strip': (1320, 260, STRESS, 1.0),
-    'many-thor': (1240, 1080, STRESS, 2.5), 'many-beside': (480, 1080, STRESS, 2.5), 'many-strip': (1320, 260, STRESS, 2.5),
-    'many-phone': (412, 915, STRESS, 2.5), 'extreme-thor': (1240, 1080, STRESS, 3.5),
 })
 
 
@@ -116,15 +122,16 @@ def stills(names):
     out.mkdir(parents=True, exist_ok=True)
     groups = {}
     for n in names or CASES:
-        w, h, sess, s = CASES[n]
-        groups.setdefault((sess, s), []).append((n, w, h))
-    for (sess, s), items in groups.items():
+        w, h, sess, s, *more = CASES[n]
+        extra, settle = (more + [[], 0.0])[:2] if more else ([], 0.0)
+        groups.setdefault((sess, s, tuple(extra), settle), []).append((n, w, h))
+    for (sess, s, extra, settle), items in groups.items():
         with tempfile.TemporaryDirectory(prefix='musashi-cap-') as d, \
-             stage(LAB / 'view', [str(sess), '--freeze', str(s)], Path(d)) as (run, win, _):
+             stage(LAB / 'view', [str(sess), '--freeze', str(s), *extra], Path(d)) as (run, win, _):
             time.sleep(1.5)
-            for n, w, h in items:
+            for i, (n, w, h) in enumerate(items):
                 run('xdotool', 'windowsize', '--sync', win, str(w), str(h))
-                time.sleep(1.6)   # settle (0.15 s) plus the slowest motion (glint 0.9 s)
+                time.sleep(1.0 + (settle if i == 0 else 0))   # settle (0.15 s) plus the longest move (0.47 s)
                 path = out / f'{n}.png'
                 run('import', '-window', win, str(path))
                 print(f'{path.name} {w}x{h}', flush=True)
@@ -151,14 +158,14 @@ def record(name, view, feed_args, seconds, w=1240, h=1080):
     print(mp4, gif, strip, sep='\n')
 
 
-def filmstrip(mp4, start, seconds, name, crop=None):
-    """Every frame at 10 fps (one cell = 100 ms), six per row, for one move.
-    crop: an ffmpeg crop 'w:h:x:y' to show only the part that moves."""
-    rows = max(1, round(seconds * 10 / 6 + .49))
+def filmstrip(mp4, start, seconds, name, crop=None, fps=30):
+    """Every frame at fps (30: one cell = one frame of the take, 33 ms), six per row, for one
+    move. crop: an ffmpeg crop 'w:h:x:y' to show only the part that moves."""
+    rows = max(1, round(seconds * fps / 6 + .49))
     out = Path(mp4).with_name(f'strip-{name}.png')
     pre = f'crop={crop},' if crop else ''
-    sp.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(mp4), '-ss', str(start), '-t', str(seconds), '-vf',
-            f'{pre}fps=10,scale=413:-1:flags=neighbor,tile=6x{rows}', '-frames:v', '1', str(out)], check=True)
+    sp.run(['ffmpeg', '-y', '-loglevel', 'error', '-ss', str(start), '-i', str(mp4), '-t', str(seconds), '-vf',
+            f'{pre}fps={fps},scale=413:-1:flags=neighbor,tile=6x{rows}', '-frames:v', '1', str(out)], check=True)
     print(out)
 
 
@@ -171,14 +178,15 @@ def main():
         # the waiting state, then the whole session once.
         record('take', LAB / 'view', [str(SESSION), '--once'], 49)
     elif cmd == 'strip':
-        filmstrip(rest[0], float(rest[1]), float(rest[2]), rest[3], rest[4] if len(rest) > 4 else None)
+        filmstrip(rest[0], float(rest[1]), float(rest[2]), rest[3], rest[4] if len(rest) > 4 else None,
+                  int(rest[5]) if len(rest) > 5 else 30)
     elif cmd == 'reduced':
         with tempfile.TemporaryDirectory(prefix='musashi-rm-') as d:
             view = Path(d) / 'view'
             shutil.copytree(LAB / 'view', view)
             js = view / 'logic.js'
             js.write_text(js.read_text().replace('const MOTION = true;', 'const MOTION = false;'))
-            record('reduced', view, [str(SESSION), '--once', '--from', '2'], 12)
+            record('reduced', view, [str(SESSION), '--once', '--from', '20'], 16)
     else:
         sys.exit(__doc__)
 

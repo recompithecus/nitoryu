@@ -1,187 +1,34 @@
-// Brave Fencer Musashi second screen: MOCK-UP. logic.js lays everything out (plan(w, h));
-// this file only draws. Colours are sampled from the game's HUD and CONFIG menu
-// (docs/DIRECTION.md); the font and art are placeholders (OFL font, script-drawn art).
-import "./fonts/PressStart2P-Regular.ttf";
+// Brave Fencer Musashi second screen: MOCK-UP (docs/UI-DIRECTION.md). logic.js lays out one
+// native canvas in whole native px and sends flat lists of rectangles and sprites; this file
+// only draws them, every coordinate times the integer scale s. There is no TTF and no vector
+// stroke: text is glyph runs clipped from per-ink sheets in art/ (tools/make-font.py), with
+// the colours baked in (Slint's colorize would allocate a texture for each image).
 
-struct Box { x: length, y: length, w: length, h: length }
-struct Panel { kind: string, title: string, glint: float, show: bool, x: length, y: length, w: length, h: length }
-struct Tab { kind: string, label: string, sel: bool, glint: float, x: length, y: length, w: length, h: length }
-struct Skill { name: string, icon: image, sel: bool }
-struct Food { name: string, icon: image, left: string, short: string }
-struct Scroll { name: string, icon: image }
+// A filled rectangle, native px; c is a solid colour.
+struct R { x: float, y: float, w: float, h: float, c: brush }
+// A sprite: the sheet region (sx, sy, sw, sh) drawn at (x, y) in a w x h native px box.
+struct Sp { x: float, y: float, w: float, h: float, sx: int, sy: int, sw: int, sh: int, src: image }
+// A touch target (the pages rung's tabs), native px.
+struct Hit { id: string, x: float, y: float, w: float, h: float }
 
-global Ink {
-    // HUD text: a light top fading down, with a dark outline (HP, money).
-    out property <brush> pale: @linear-gradient(180deg, #f0f0f8 0%, #b8b8e0 55%, #7878b8 100%);
-    out property <brush> green: @linear-gradient(180deg, #f8f830 0%, #98f830 50%, #30e030 100%);
-    out property <brush> blue: @linear-gradient(180deg, #f8f8f8 0%, #b8d8f8 50%, #6098f8 100%);
-    out property <brush> gold: @linear-gradient(180deg, #f8f878 0%, #f8e030 100%);
-    out property <color> outline: #181838;
-    out property <color> menu-outline: #001898;
-    out property <color> menu-text: #f8f8f8;
-    out property <color> hp: #f8d800;
-    out property <color> bp: #00f850;
-    out property <color> hurt: #f82000;   // the red end of the HP bar after a hit (menu-config capture)
-    out property <color> track: #404040;  // the vertical gauge's empty track (HUD capture)
-    out property <color> rim: #f8f8f8;
-    out property <color> rim-in: #b3badd;
-    out property <color> flash: #f8f048;
-    out property <color> day: #6098f8;
-    out property <color> night: #000000;
-    out property <color> sleep: #b8b8e0;
-}
-
-component GText inherits Text {
-    in property <length> size;
-    in property <color> edge: Ink.outline;
-    font-family: "Press Start 2P";
-    font-size: size;
-    stroke: edge;
-    stroke-width: max(2px, size / 8 * 1.5);
-    stroke-style: outside;
-    vertical-alignment: center;
-    overflow: elide;
-}
-
-component Pix inherits Image {
-    image-rendering: pixelated;
-    image-fit: contain;
-}
-
-component Bar inherits Rectangle {
-    in property <float> frac;
-    in property <float> trail;
-    in property <color> fill;
-    background: Ink.track;
-    Rectangle { x: 0; width: parent.width * clamp(root.trail, 0, 1); background: Ink.hurt; }
-    Rectangle { x: 0; width: parent.width * clamp(root.frac, 0, 1); background: root.fill; }
-}
-
-// The CONFIG menu's box: white rim, a lilac inner rim, a navy-to-blue fill, a title bar.
-component MenuBox inherits Rectangle {
-    in property <string> title;
-    in property <length> pf;
-    in property <float> glint;
-    out property <length> inset: pf;
-    out property <length> top: 2 * pf + pf / 2;
-    property <length> line: max(2px, pf / 8);
-    background: Ink.rim.mix(Ink.flash, 1 - glint);
-    Rectangle {
-        x: root.line; y: root.line; width: parent.width - 2 * root.line; height: parent.height - 2 * root.line;
-        background: Ink.rim-in;
-        Rectangle {
-            x: root.line / 2; y: root.line / 2; width: parent.width - root.line; height: parent.height - root.line;
-            background: @linear-gradient(180deg, #00045c 0%, #0004cd 100%);
-            Rectangle {
-                height: 2 * root.pf; y: 0;
-                background: @linear-gradient(180deg, #0008c0 0%, #0000b0 100%);
-                GText { text: root.title; size: root.pf; color: Ink.menu-text; edge: Ink.menu-outline; horizontal-alignment: center; width: parent.width; }
-            }
-        }
-    }
-    @children
-}
-
-component TimeBody inherits Rectangle {
-    in property <length> pf;
-    in property <string> clock;
-    in property <image> sky;
-    in property <float> now-frac;
-    in property <float> night-from;
-    in property <float> night-to;
-    in property <float> sleep;
-    property <length> ln: 2 * pf;
-    Pix { x: 0; y: (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: root.sky; }
-    GText { x: 2 * root.pf; y: 0; height: root.ln; size: root.pf; color: Ink.pale; text: root.clock; }
-    // The day as one strip: night spans dark, day light, a white mark at the current time.
-    Rectangle {
-        x: 0; width: parent.width; y: root.ln + root.pf / 2; height: root.pf; background: Ink.day;
-        border-color: Ink.rim-in; border-width: 1px;
-        Rectangle { x: 0; width: parent.width * root.night-to; background: Ink.night; }
-        Rectangle { x: parent.width * root.night-from; width: parent.width * (1 - root.night-from); background: Ink.night; }
-        Rectangle { x: parent.width * root.now-frac - self.width / 2; width: max(3px, root.pf / 4); y: -root.pf / 4; height: parent.height + root.pf / 2; background: #f8f8f8; border-color: Ink.outline; border-width: 1px; }
-    }
-    GText { x: 0; y: 2 * root.ln; height: root.ln; size: root.pf; color: Ink.pale; text: "Sleep"; }
-    Bar { x: 6 * root.pf; y: 2 * root.ln + root.pf / 2 + root.pf / 8; width: parent.width - self.x; height: root.pf * 3 / 4; frac: root.sleep; trail: 0; fill: Ink.sleep; }
-}
-
-component FusionBody inherits Rectangle {
-    in property <length> pf;
-    in property <[Skill]> learned;
-    in property <image> hand;
-    property <length> ln: 2 * pf;
-    // Skills fill columns top to bottom; when they do not all fit, the last cell says how many
-    // more there are (mock-up: the full list would open on a tap).
-    property <int> rows: max(1, Math.floor(root.height / root.ln));
-    property <int> cols: max(1, Math.floor(root.width / (12 * root.pf)));
-    property <int> cells: root.rows * root.cols;
-    property <bool> over: root.learned.length > root.cells;
-    property <length> cw: root.width / root.cols;
-    clip: true;
-    if root.over: GText {
-        x: (root.cols - 1) * root.cw + 2 * root.pf; y: (root.rows - 1) * root.ln; height: root.ln; size: root.pf; color: Ink.gold;
-        text: "+" + (root.learned.length - root.cells + 1) + " more";
-    }
-    if root.learned.length == 0: GText { x: 2 * root.pf; y: 0; height: root.ln; size: root.pf; color: Ink.pale; text: "None yet"; }
-    for s[i] in root.learned: Rectangle {
-        visible: !root.over || i < root.cells - 1;
-        x: Math.floor(i / root.rows) * root.cw; width: root.cw;
-        y: Math.mod(i, root.rows) * root.ln; height: root.ln;
-        if s.sel: Pix { x: 0; y: (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: root.hand; }
-        Pix { x: 2 * root.pf; y: (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: s.icon; }
-        GText { x: 4 * root.pf; width: parent.width - self.x; height: root.ln; size: root.pf; text: s.name; color: s.sel ? Ink.blue : Ink.pale; edge: s.sel ? Ink.menu-outline : Ink.outline; }
+component Rects inherits Rectangle {
+    in property <[R]> items;
+    in property <length> s;
+    for r in root.items: Rectangle {
+        x: r.x * root.s; y: r.y * root.s; width: r.w * root.s; height: r.h * root.s;
+        background: r.c;
     }
 }
 
-component BagBody inherits Rectangle {
-    in property <length> pf;
-    in property <[Food]> bag;
-    property <length> ln: 2 * pf;
-    property <length> right-w: (root.width >= 22 * root.pf ? 10 : 6) * root.pf;
-    property <int> rows: max(1, Math.floor(root.height / root.ln));
-    property <bool> over: root.bag.length > root.rows;
-    clip: true;
-    if root.over: GText {
-        x: 2 * root.pf; y: (root.rows - 1) * root.ln; height: root.ln; size: root.pf; color: Ink.gold;
-        text: "+" + (root.bag.length - root.rows + 1) + " more";
-    }
-    if root.bag.length == 0: GText { x: 0; y: 0; height: root.ln; size: root.pf; color: Ink.pale; text: "No food"; }
-    for f[i] in root.bag: Rectangle {
-        visible: !root.over || i < root.rows - 1;
-        y: i * root.ln; height: root.ln;
-        Pix { x: 0; y: (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: f.icon; }
-        GText { x: 2 * root.pf; width: parent.width - self.x - root.right-w - root.pf; height: root.ln; size: root.pf; text: f.name; color: Ink.pale; }
-        GText { x: parent.width - self.width; width: root.right-w; height: root.ln; size: root.pf; horizontal-alignment: right;
-            text: root.width >= 22 * root.pf ? f.left : f.short; color: Ink.gold; }
-    }
-}
-
-component FoundBody inherits Rectangle {
-    in property <length> pf;
-    in property <string> bincho;
-    in property <string> minku;
-    in property <string> figures;
-    in property <image> bincho-icon;
-    in property <image> minku-icon;
-    in property <image> figure-icon;
-    in property <[Scroll]> scrolls;
-    property <length> ln: 2 * pf;
-    Pix { x: 0; y: root.ln + (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: root.minku-icon; }
-    GText { x: 2 * root.pf; y: root.ln; height: root.ln; size: root.pf; text: "Minku"; color: Ink.pale; }
-    GText { x: root.width - 4 * root.pf; y: root.ln; width: 4 * root.pf; height: root.ln; size: root.pf; text: root.minku; color: Ink.gold; horizontal-alignment: right; }
-    Pix { x: 0; y: (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: root.bincho-icon; }
-    GText { x: 2 * root.pf; y: 0; height: root.ln; size: root.pf; text: "Bincho"; color: Ink.pale; }
-    GText { x: root.width - 4 * root.pf; y: 0; width: 4 * root.pf; height: root.ln; size: root.pf; text: root.bincho; color: Ink.gold; horizontal-alignment: right; }
-    Pix { x: 0; y: 2 * root.ln + (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: root.figure-icon; }
-    GText { x: 2 * root.pf; y: 2 * root.ln; height: root.ln; size: root.pf; text: "Figures"; color: Ink.pale; }
-    GText { x: root.width - 4 * root.pf; y: 2 * root.ln; width: 4 * root.pf; height: root.ln; size: root.pf; text: root.figures; color: Ink.gold; horizontal-alignment: right; }
-    GText { x: 0; y: 3 * root.ln; height: root.ln; size: root.pf; text: root.scrolls.length == 0 ? "Scrolls  none" : "Scrolls"; color: Ink.pale; }
-    // The found scrolls' icons: beside the label when they fit, else on the next line.
-    property <bool> scroll-wrap: root.width < (8 + 2 * root.scrolls.length) * root.pf;
-    for s[i] in root.scrolls: Pix {
-        x: root.scroll-wrap ? 2 * root.pf + i * 2 * root.pf : root.width - (root.scrolls.length - i) * 2 * root.pf;
-        y: (root.scroll-wrap ? 4 : 3) * root.ln + (root.ln - self.height) / 2;
-        width: 1.5 * root.pf; height: self.width; source: s.icon;
+component Sprites inherits Rectangle {
+    in property <[Sp]> items;
+    in property <length> s;
+    for g in root.items: Image {
+        x: g.x * root.s; y: g.y * root.s; width: g.w * root.s; height: g.h * root.s;
+        source: g.src;
+        source-clip-x: g.sx; source-clip-y: g.sy; source-clip-width: g.sw; source-clip-height: g.sh;
+        image-fit: fill;
+        image-rendering: pixelated;
     }
 }
 
@@ -189,113 +36,43 @@ export component Main inherits Window {
     title: "musashi-companion";
     preferred-width: 1240px;
     preferred-height: 1080px;
-    background: #000000;
+    background: #000000;   // the ground: true black, as the game's letterbox
 
     in property <bool> ready;
-    in property <bool> busy;  // read by the companion: keep ticking while something moves
-    in property <float> dim: 1;
-    in property <length> f: 32px;
-    in property <length> pf: 24px;
-    in property <length> g: 16px;
-    in property <length> dial: 160px;
-    in property <string> form;
-    in property <Box> hud-l;
-    in property <Box> hud-r;
-    in property <[Panel]> panels;
-    in property <[Tab]> tabs;
-    in property <bool> tabbed;
-    in property <string> hp-text;
-    in property <string> bp-text;
-    in property <float> hp-frac;
-    in property <float> hp-trail;
-    in property <float> bp-frac;
-    in property <float> bp-trail;
-    in property <string> money;
-    in property <string> fusion-label;
-    in property <string> day-num;
-    in property <image> portrait;
-    in property <image> orb;
-    in property <image> drans-icon;
-    in property <string> clock;
-    in property <string> day-line;
-    in property <bool> night;
-    in property <float> now-frac;
-    in property <float> night-from;
-    in property <float> night-to;
-    in property <image> sky;
-    in property <float> sleep;
-    in property <[Skill]> learned;
-    in property <image> hand;
-    in property <[Food]> bag;
-    in property <string> bincho;
-    in property <string> minku;
-    in property <image> minku-icon;
-    in property <string> figures;
-    in property <[Scroll]> scrolls;
-    in property <image> bincho-icon;
-    in property <image> figure-icon;
-    callback tab(string);
+    in property <bool> busy;   // read by the companion: keep ticking while something moves
+    in property <length> s: 4px;
+    in property <length> ox;
+    in property <length> oy;
+    in property <float> cw: 310;
+    in property <float> ch: 270;
+    in property <[R]> base;     // frames, wells, the window's fill, the ruler's body
+    in property <[Sp]> art;     // dials, portrait, item and scroll icons, find glyphs
+    in property <[R]> live;     // bars, ruler ticks, well flashes: the values that move
+    in property <[Sp]> text;    // every glyph run but the clock
+    in property <[Sp]> clock;   // the clock's glyphs, at 3x or 2x
+    in property <bool> marker-on;
+    in property <float> marker-x;
+    in property <float> marker-y;
+    in property <[Hit]> hits;
+    callback page(string);
 
     Rectangle {
         visible: root.ready;
-        opacity: root.dim;
-
-        // ---- The HUD, as the game draws it at the bottom of the field view ----
-        Rectangle {
-            x: root.hud-l.x; y: root.hud-l.y; width: root.hud-l.w; height: root.hud-l.h;
-            Pix { x: 0; y: 0; width: root.dial; height: root.dial; source: root.orb; }
-            GText { x: root.dial + root.g; y: 0.35 * root.f; height: root.f; size: root.f; color: Ink.pale; text: root.hp-text; overflow: clip; }
-            Bar { x: root.dial + root.g + root.f; y: 1.75 * root.f; width: 6.2 * root.f; height: 0.4 * root.f; frac: root.hp-frac; trail: root.hp-trail; fill: Ink.hp; }
-            Bar { x: root.dial + root.g + root.f; y: 2.45 * root.f; width: 6.2 * root.f; height: 0.4 * root.f; frac: root.bp-frac; trail: root.bp-trail; fill: Ink.bp; }
-            GText { x: root.dial + root.g; y: 3.25 * root.f; height: root.f; size: root.f; color: Ink.green; text: root.bp-text; overflow: clip; }
+        x: root.ox; y: root.oy; width: root.cw * root.s; height: root.ch * root.s;
+        Rects { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.base; }
+        Sprites { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.art; }
+        Rects { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.live; }
+        if root.marker-on: Image {
+            x: root.marker-x * root.s; y: root.marker-y * root.s; width: 9 * root.s; height: 9 * root.s;
+            source: @image-url("art/marker.png");
+            image-fit: fill;
+            image-rendering: pixelated;
         }
-        Rectangle {
-            x: root.hud-r.x; y: root.hud-r.y; width: root.hud-r.w; height: root.hud-r.h;
-            property <length> tw: 10 * root.f;
-            Pix { x: 0; y: 0.4 * root.f; width: root.f; height: root.f; source: root.drans-icon; }
-            GText { x: 0; width: parent.tw; y: 0.4 * root.f; height: root.f; size: root.f; color: Ink.pale; text: root.money; horizontal-alignment: right; }
-            GText { x: 0; width: parent.tw; y: 1.85 * root.f; height: root.f; size: root.f; color: Ink.blue; edge: Ink.menu-outline; text: root.fusion-label; }
-            GText { x: 0; y: 3.3 * root.f; height: root.f; size: 0.75 * root.f; color: Ink.gold; text: "Day:"; }
-            GText { x: 0; width: parent.tw; y: 3.3 * root.f; height: root.f; size: root.f; color: Ink.gold; text: root.day-num; horizontal-alignment: right; }
-            Pix { x: parent.width - root.dial; y: 0; width: root.dial; height: root.dial; source: root.portrait; }
-        }
-
-        // ---- Overflow tabs (only when every panel cannot fit) ----
-        for t in root.tabs: Rectangle {
-            x: t.x; y: t.y; width: t.w; height: t.h;
-            background: t.sel ? Ink.rim : Ink.rim-in.mix(Ink.flash, 1 - t.glint);
-            Rectangle {
-                x: max(2px, root.pf / 8); y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.x;
-                background: t.sel ? @linear-gradient(180deg, #0008c0 0%, #0000b0 100%) : @linear-gradient(180deg, #00045c 0%, #000477 100%);
-                GText { width: parent.width; height: parent.height; horizontal-alignment: center; size: root.pf; text: t.label;
-                    color: t.sel ? Ink.menu-text : #b8b8e0; edge: Ink.menu-outline; }
-            }
-            TouchArea { clicked => { root.tab(t.kind); } }
-        }
-
-        // ---- The panels, in the CONFIG menu's box ----
-        for p in root.panels: MenuBox {
-            visible: p.show;
-            x: p.x; y: p.y; width: p.w; height: p.h; title: p.title; pf: root.pf; glint: p.glint;
-            if p.kind == "time": TimeBody {
-                x: parent.inset; y: parent.top; width: parent.width - 2 * parent.inset; height: parent.height - parent.top - parent.inset / 2;
-                pf: root.pf; clock: root.clock; sky: root.sky; now-frac: root.now-frac;
-                night-from: root.night-from; night-to: root.night-to; sleep: root.sleep;
-            }
-            if p.kind == "fusion": FusionBody {
-                x: parent.inset; y: parent.top; width: parent.width - 2 * parent.inset; height: parent.height - parent.top - parent.inset / 2;
-                pf: root.pf; learned: root.learned; hand: root.hand;
-            }
-            if p.kind == "bag": BagBody {
-                x: parent.inset; y: parent.top; width: parent.width - 2 * parent.inset; height: parent.height - parent.top - parent.inset / 2;
-                pf: root.pf; bag: root.bag;
-            }
-            if p.kind == "found": FoundBody {
-                x: parent.inset; y: parent.top; width: parent.width - 2 * parent.inset; height: parent.height - parent.top - parent.inset / 2;
-                pf: root.pf; bincho: root.bincho; minku: root.minku; minku-icon: root.minku-icon;
-                figures: root.figures; bincho-icon: root.bincho-icon;
-                figure-icon: root.figure-icon; scrolls: root.scrolls;
-            }
+        Sprites { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.text; }
+        Sprites { x: 0; y: 0; width: parent.width; height: parent.height; s: root.s; items: root.clock; }
+        for h in root.hits: TouchArea {
+            x: h.x * root.s; y: h.y * root.s; width: h.w * root.s; height: h.h * root.s;
+            clicked => { root.page(h.id); }
         }
     }
 }

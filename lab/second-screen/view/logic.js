@@ -1,286 +1,531 @@
-// Brave Fencer Musashi second screen: MOCK-UP view logic (docs/BRIEF.md, docs/DIRECTION.md).
-// tick(state, env) gets the newest feed line (docs/FEED.md) and the window; it returns the
-// properties of Main in main.slint. main.slint only draws. Layout is plan(w, h), a pure
-// function of the window size; every threshold below is a named guess until measured.
+// Brave Fencer Musashi second screen: MOCK-UP view logic (docs/UI-DIRECTION.md).
+// tick(state, env) gets the newest feed line (docs/FEED.md) and the window size; it returns the
+// properties of Main in main.slint, which only draws. Everything is laid out on one native
+// canvas in whole native px and drawn at one integer scale S (§4.1): plan(w, h, hud) picks S,
+// the form and the ladder step; every edge then sits on the S grid.
 
-const K = {
-    STEPS: [8, 16, 24, 32],  // Press Start 2P is drawn on an 8 px grid: whole multiples only
-    DIAL: 5,                 // dial diameter in F (HUD capture: 170 px dial beside 35 px text)
-    LEFT_TEXT: 11,           // "HP·150/150" plus one, in F (monospace: one advance = F)
-    RIGHT_TEXT: 10,          // "Day: 1 Mon", in F
-    HUD_SHARE: 0.42,         // the HUD block may use this share of the height (row form)
-    STRIP: 2.6,              // w > STRIP * h: a wide strip, the HUD becomes a left column
-    PANEL_COLS: 14,          // a panel's narrowest inner width, in panel characters
-    PANEL_LINES: { time: 3, fusion: 3, bag: 2, found: 4 },  // the fewest content lines each shows
-    HIT: 48,                 // minimum hit area, px
-    TAB_HOLD_S: 20,          // a tapped tab holds this long before the newest change takes over
-    NIGHT: [18 * 60, 6 * 60],// PLACEHOLDER night span in game minutes; the real one is unknown
-};
-const ORDER = ['time', 'fusion', 'bag', 'found'];
-const TITLES = { time: 'TIME', fusion: 'FUSION', bag: 'BAG', found: 'FOUND' };
 const MOTION = true;  // false: every move shows its end state at once (reduced motion)
 
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const box = (x, y, w, h) => ({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
-const NO_BOX = { x: 0, y: 0, w: 0, h: 0 };
+// ---- Tokens (§4.2) -------------------------------------------------------------------------
+const T = {
+    hp: '#f8d800', miss: '#f80000', bp: '#00f850', frame: '#000000',
+    gold: ['#181000', '#403008', '#503810', '#705010', '#988020', '#c09828', '#e8d038', '#f8f048'],
+    rivet: '#e8e8c0', well: '#404040', rim: '#f8f8f8', rimIn: '#b3badd', slot: '#00045c',
+    tired: '#b8b8e0', flash: '#f8f8f8', spoil: '#f8e030',
+    fill: [[0x00, 0x04, 0x5c], [0x00, 0x04, 0xcd]],   // window body, top to bottom
+    title: [[0x00, 0x08, 0xc0], [0x00, 0x00, 0xb0]],  // window title bar
+};
+const FILL_STEPS = 15, TITLE_STEPS = 3;  // the gradients in bands (15-bit colour, as the PS1)
 
-// ---- Layout ------------------------------------------------------------------------------
-// The HUD block in one of three forms, at HUD font F (dial D = DIAL * F):
-//   row:    [dial] HP/BP ..... money/fusion/day [dial]   one band across the top
-//   stack:  the left cluster above the right one          (too narrow for a row)
-//   column: stack, at the left of a wide strip            (w > STRIP * h)
-function hudSize(form, F, G) {
-    const D = K.DIAL * F, lw = D + G + K.LEFT_TEXT * F, rw = K.RIGHT_TEXT * F + G + D;
-    if (form === 'row') return { w: lw + rw + 3 * G, h: D };
-    return { w: Math.max(lw, rw), h: 2 * D + G };
-}
-
-// Every HUD form that fits, best first: the largest F; at the same F the row (the game's own
-// shape) before the stack.
-function hudCandidates(w, h, G) {
-    const strip = w > K.STRIP * h;
-    const found = [];
-    for (const F of [...K.STEPS].reverse()) {
-        for (const form of strip ? ['column'] : ['row', 'stack']) {
-            const s = hudSize(form, F, G);
-            const fitsW = s.w + 2 * G <= (form === 'column' ? w * 0.4 : w);
-            const fitsH = s.h + 2 * G <= (form === 'column' ? h : h * K.HUD_SHARE);
-            if (fitsW && fitsH) found.push({ F, form, ...s });
-        }
-    }
-    if (!found.length) {
-        const F = K.STEPS[0], form = strip ? 'column' : 'stack';
-        found.push({ F, form, ...hudSize(form, F, G) });
-    }
-    return found;
-}
-
-function panelNeed(kind, P) {
-    return 2.5 * P + K.PANEL_LINES[kind] * 2 * P;  // title bar 2 P, padding, one line = 2 P
-}
-
-// plan(w, h): the whole window. The structure uses only each panel's minimum lines, so the
-// layout never jumps when a list grows; a longer list is cut at the panel's edge (mock-up).
-// The best HUD form wins unless the panels then need tabs and a HUD one font step smaller
-// (no more) lets them all show: tap depth costs more than a smaller HUD.
-function plan(w, h) {
-    const G = clamp(Math.round(Math.min(w, h) / 70), 4, 16);
-    const cands = hudCandidates(w, h, G);
-    const best = layout(w, h, G, cands[0]);
-    if (!best.tabbed) return best;
-    for (const c of cands.slice(1)) {
-        if (c.F < cands[0].F / 1.5 - 0.01) continue;
-        const p = layout(w, h, G, c);
-        if (!p.tabbed) return p;
-    }
-    return best;
-}
-
-function layout(w, h, G, hud) {
-    const F = hud.F;
-    const P = F >= 32 ? 24 : F >= 16 ? 16 : 8;
-    const D = K.DIAL * F;
-    const lw = D + G + K.LEFT_TEXT * F, rw = K.RIGHT_TEXT * F + G + D;
-    let left, right, area;
-    if (hud.form === 'row') {
-        left = box(G, G, lw, D);
-        right = box(w - G - rw, G, rw, D);
-        area = box(G, D + 3 * G, w - 2 * G, h - D - 4 * G);
-    } else if (hud.form === 'stack') {
-        left = box(G, G, lw, D);
-        right = box(Math.max(G, w - G - rw), D + 2 * G, rw, D);
-        area = box(G, 2 * D + 4 * G, w - 2 * G, h - 2 * D - 5 * G);
-    } else {
-        const x0 = G + Math.max(0, (hud.w - lw) / 2);
-        left = box(x0, (h - hud.h) / 2, lw, D);
-        right = box(x0, (h - hud.h) / 2 + D + G, rw, D);
-        area = box(hud.w + 3 * G, G, w - hud.w - 4 * G, h - 2 * G);
-    }
-    const minW = K.PANEL_COLS * P + 2 * P;
-    let cols = clamp(Math.floor((area.w + G) / (minW + G)), 1, 4);
-    if (cols === 3) cols = 2;
-    const rows = Math.ceil(ORDER.length / cols);
-    const need = r => Math.max(...ORDER.slice(r * cols, r * cols + cols).map(k => panelNeed(k, P)));
-    const needH = Array.from({ length: rows }, (_, r) => need(r));
-    const total = needH.reduce((a, b) => a + b, 0) + (rows - 1) * G;
-    const out = { w, h, G, F, P, D, form: hud.form, left, right, area, cols, tabbed: total > area.h, panels: {}, tabs: [] };
-    if (!out.tabbed) {
-        const extra = (area.h - total) / rows;
-        const pw = (area.w - (cols - 1) * G) / cols;
-        let y = area.y;
-        for (let r = 0; r < rows; r++) {
-            const rh = needH[r] + extra;
-            ORDER.slice(r * cols, r * cols + cols).forEach((k, c) => { out.panels[k] = box(area.x + c * (pw + G), y, pw, rh); });
-            y += rh + G;
-        }
-        return out;
-    }
-    // Overflow: a tab bar and one panel; every panel stays one tap away.
-    // One row of four tabs while the longest label ("FUSION") fits, else two rows of two.
-    const th = Math.max(K.HIT, 2.5 * P);
-    const per = (area.w - 3 * G) / 4 >= 7 * P ? 4 : 2;
-    const tw = (area.w - (per - 1) * G) / per;
-    ORDER.forEach((k, i) => out.tabs.push({
-        kind: k, ...box(area.x + (i % per) * (tw + G), area.y + Math.floor(i / per) * (th + G), tw, th) }));
-    const bar = (ORDER.length / per) * (th + G);
-    const body = box(area.x, area.y + bar, area.w, area.h - bar);
-    for (const k of ORDER) out.panels[k] = body;
-    return out;
-}
-
-// ---- Model -------------------------------------------------------------------------------
-const pad = (n, k) => String(n).padStart(k, ' ');
-const two = n => String(n).padStart(2, '0');
-const isNight = m => m >= K.NIGHT[0] || m < K.NIGHT[1];
-const moodOf = s => (s < 0.45 ? 'awake' : s < 0.8 ? 'drowsy' : 'asleep');
+// ---- Measures, native px (§4.1, §6; HUD offsets measured on g1, docs/HANDOFF-rebuild.md) ---
+const K = {
+    S_MAX: 6, GAP: 8, STRIP_ASPECT: 2.6, PITCH: [12, 8, 6, 5],
+    TOP: 2, SIDE: 4, SIDE_MIN: 2,     // the HUD sits 2 px from the top edge, the dials 4 px in
+    HUD_H: 40, HUD_L: 122, HUD_R: 123, HUD_PAIR: 2,
+    WIN_W: 134, WIN_H: 85, WIN_BARE: 71,
+    FIND_W: 112, FIND_GAP: 6, SCROLL_W: 132, QUIET_H: 90, QUIET_STRIP_H: 62, FIND_PITCH: 14,
+    TAB_H: 14, HIT: 48, STALE_S: 5, FLASH_S: 2 / 30, MOVE_S: 0.4,
+    TIRED_W: 92, OVERHANG: 4, // "Tired" + gauge; the now marker's half width past the ruler
+};
+const ADV = 8, NARROW = 6, CELL_H = 9;
+const GLYPHS = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f·¤';
+const FINDS = [['bincho', 'Bincho'], ['minku', 'Minku'], ['figures', 'Figures'], ['armor', 'Armor'], ['techniques', 'Techniques']];
+const FIND_ART = { bincho: 'bincho', minku: 'minku', figures: 'figure', armor: 'armor', techniques: 'technique' };
 const SCROLLS = { earth: 'Earth', water: 'Water', fire: 'Fire', wind: 'Wind', sky: 'Sky' };
 
-// Game time until the next stage: '4h05' (short) or '4h05 left'.
-function leftText(min) {
-    if (min == null) return '';
-    const h = Math.floor(min / 60), m = Math.round(min % 60);
-    return h > 0 ? `${h}h${two(m)}` : `${m}m`;
+const box = (x, y, w, h) => ({ x, y, w, h });
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// ---- Layout --------------------------------------------------------------------------------
+// The day tier at clock multiple m, ruler pitch p (px per hour), tiredness inline or on its
+// own row. cw: the content width (ruler, clock line); w adds the marker's overhang.
+function dayBlock(m, p, inline) {
+    const line = inline ? 40 * m + K.GAP + K.TIRED_W : Math.max(40 * m, K.TIRED_W);
+    const cw = Math.max(24 * p, line);
+    return { m, p, inline, cw, w: cw + 2 * K.OVERHANG, h: 8 * m + 22 + (inline ? 0 : 12) };
 }
 
-function model(s) {
-    const c = s.clock ?? { day: 1, dow: 'Mon', min: 0 };
-    const minute = Math.floor(c.min);
-    const night = isNight(minute);
-    const f = s.fusion ?? { active: null, learned: [] };
-    const active = (f.learned ?? []).find(x => x.id === f.active) ?? null;
-    return {
-        hp: s.hp ?? [0, 0], bp: s.bp ?? [0, 0],
-        money: pad(s.drans ?? 0, 6),
-        fusionLabel: active ? active.name : 'Fusion',
-        dayNum: `${pad(c.day, 2)} ${c.dow}`,
-        portrait: `img:art/portrait-${moodOf(s.sleep ?? 0)}.png`,
-        clock: `${two(Math.floor(minute / 60))}:${two(minute % 60)}`,
-        dayLine: `Day ${c.day} ${c.dow}`,
-        night, nowFrac: minute / 1440,
-        sky: night ? 'img:art/moon.png' : 'img:art/sun.png',
-        sleep: clamp(s.sleep ?? 0, 0, 1),
-        active: active ? { name: active.name, icon: `img:art/${active.icon}.png` } : { name: 'None yet', icon: '' },
-        learned: (f.learned ?? []).map(x => ({ name: x.name, icon: `img:art/${x.icon}.png`, sel: x.id === f.active })),
-        bag: (s.bag ?? []).map(b => ({
-            // The game shows a stage only by renaming the item (Milk, Sour Milk, Yogurt), so the
-            // feed's name is the stage; the time to the next one is the companion's own addition.
-            name: b.name, icon: `img:art/${b.id}-${b.stage}.png`,
-            short: leftText(b.next_min), left: b.next_min == null ? '' : `${leftText(b.next_min)} left`,
-        })),
-        bincho: s.bincho ?? 0, minku: s.minku ?? 0, figures: s.figures ?? 0,
-        scrolls: (s.scrolls ?? []).map(k => ({ name: SCROLLS[k] ?? k, icon: `img:art/scroll-${k}.png` })),
-    };
+// The ladder (§5.4) as a preference order: S first (outside), then the ruler pitch, then the
+// tiredness inline, then the 3x clock; gaps yield first (every form tests at the 8 px minimum).
+function* ladder() {
+    for (const p of K.PITCH) for (const inline of [true, false]) for (const m of [3, 2]) yield dayBlock(m, p, inline);
 }
 
-// What each panel shows, as one key: a changed key fires its glint and the tab follow.
-function panelKeys(m) {
-    return {
-        time: `${m.night}|${m.dayLine}|${m.sleep >= 0.8}`,
-        fusion: JSON.stringify([m.active.name, m.learned.length]),
-        bag: JSON.stringify(m.bag.map(b => b.name)),
-        found: `${m.bincho}|${m.minku}|${m.figures}|${m.scrolls.length}`,
-    };
-}
-
-// ---- Motion (DIRECTION.md table); all of it is a function of env.t ------------------------
-const easeOut = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
-const TRAIL = { HOLD: 0.35, MOVE: 0.4 };  // damage trail: hold, then ease to the new value
-const GLINT_S = 0.9;                       // a panel's border flash after its content changes
-const DIM = { S: 0.3, TO: 0.4 };           // standby dim: duration and resting opacity
-
-let mem = null;
-function reset() {
-    mem = { size: null, sizeAt: 0, settled: false, keys: null, glint: {}, trail: {},
-            dim: { from: 1, to: 1, at: 0 }, tab: 'time', tabAt: -Infinity, now: 0 };
-}
-reset();
-
-function trailAt(tr, t) {
-    if (!MOTION) return tr.to;
-    const k = easeOut((t - tr.at - TRAIL.HOLD) / TRAIL.MOVE);
-    return tr.from + (tr.to - tr.from) * k;
-}
-// The red damage segment: on a drop the bar shows the old value in red, holds, then eases down.
-// A rise shows at once.
-function trail(name, frac, t) {
-    const tr = mem.trail[name] ?? (mem.trail[name] = { from: frac, to: frac, at: t });
-    if (frac !== tr.to) {
-        const cur = trailAt(tr, t);
-        Object.assign(tr, { from: frac < cur ? cur : frac, to: frac, at: t });
+// The minimum size of each form at one day block; hud = false drops the band.
+function need(form, d, hud, G) {
+    const hudH = hud ? K.HUD_H : 0;
+    if (form === 'row') {
+        const content = Math.max(d.cw, K.WIN_W + G + K.SCROLL_W);
+        return {
+            w: Math.max(content + 2 * K.OVERHANG + 2 * K.SIDE_MIN, hud ? 2 * K.SIDE + K.HUD_L + K.HUD_R + G : 0),
+            h: K.TOP + hudH + (hud ? G : 0) + d.h + G + Math.max(K.WIN_H, K.QUIET_H) + G,
+        };
     }
-    return Math.max(trailAt(tr, t), frac);
+    if (form === 'stack' || form === 'pages') {
+        const cw = Math.max(d.cw, K.WIN_W, K.SCROLL_W, hud ? Math.max(K.HUD_L, K.HUD_R) : 0);
+        const lower = form === 'pages' ? K.TAB_H + 4 + Math.max(K.WIN_H, K.QUIET_H)
+            : K.WIN_H + G + K.QUIET_H;
+        return {
+            w: Math.max(cw, d.cw + 2 * K.OVERHANG) + 2 * K.SIDE_MIN,
+            h: K.TOP + (hud ? 2 * K.HUD_H + K.HUD_PAIR + G : 0) + d.h + G + lower + G,
+        };
+    }
+    const dw = Math.max(d.w, K.OVERHANG + 2 * K.FIND_W + K.FIND_GAP, K.SCROLL_W);  // strip
+    return {
+        w: 2 * K.SIDE + (hud ? K.HUD_L + K.HUD_R + 2 * G : 0) + dw + G + K.WIN_W,
+        h: Math.max(K.TOP + K.WIN_H + 2, hud ? K.TOP + K.HUD_H + 2 : 0, K.TOP + d.h + G + K.QUIET_STRIP_H + G),
+    };
 }
 
-function dimAt(t) {
-    const d = mem.dim, k = MOTION ? easeOut((t - d.at) / DIM.S) : 1;
-    return d.from + (d.to - d.from) * k;
-}
-
-function on(name, args) {
-    if (name === 'tab' && ORDER.includes(args[0])) {
-        mem.tab = args[0];
-        mem.tabAt = mem.now;
+function fit(form, W, H, hud, G = K.GAP) {
+    for (const d of ladder()) {
+        const n = need(form, d, hud, G);
+        if (n.w <= W && n.h <= H) return d;
     }
     return null;
 }
 
-// ---- Tick --------------------------------------------------------------------------------
+const planCache = new Map();
+// plan(w, h, hud): S, the native canvas, the form and every block's box in native px. Pure.
+function plan(w, h, hud = true) {
+    const key = `${w}x${h}${hud}`;
+    if (planCache.has(key)) return planCache.get(key);
+    let out = null;
+    for (let S = K.S_MAX; S >= 1 && !out; S--) {
+        const W = Math.floor(w / S), H = Math.floor(h / S);
+        const fits = {};
+        for (const f of ['row', 'stack', 'strip']) fits[f] = fit(f, W, H, hud);
+        let form = null;
+        if (fits.strip && w >= K.STRIP_ASPECT * h) form = 'strip';
+        else if (fits.row) form = 'row';
+        else if (fits.stack) form = 'stack';
+        else if (fits.strip) form = 'strip';
+        if (form) out = place(form, fits[form], S, W, H, w, h, hud, K.GAP);
+    }
+    // The last rung (§5): two pages at S = 1, behind a tab bar under the day. Below every
+    // target size, the gaps may then go under 8 (to 2) before anything leaves the window.
+    const W1 = Math.floor(w), H1 = Math.floor(h);
+    for (const G of [K.GAP, 2]) {
+        for (const form of G === K.GAP ? ['pages'] : ['row', 'strip', 'stack', 'pages']) {
+            if (out) break;
+            const d = fit(form, W1, H1, hud, G);
+            if (d) out = place(form, d, 1, W1, H1, w, h, hud, G);
+        }
+    }
+    // Smaller still (under 138 wide, or under about 176 tall when narrower than a strip): below
+    // the floor, the pages rung is drawn as is and the window cuts it (marked cut).
+    if (!out) out = { ...place('pages', dayBlock(2, 5, false), 1, W1, H1, w, h, hud, 2), cut: true };
+    planCache.set(key, out);
+    return out;
+}
+
+// The day tier's parts, relative to the canvas: clock, tiredness text and gauge, ruler, labels.
+function dayParts(d, x, y) {
+    const clock = box(x, y, 40 * d.m, 8 * d.m);
+    const tiredY = d.inline ? y + 8 * d.m - 8 : y + 8 * d.m + 4;
+    const tiredX = d.inline ? x + d.cw - K.TIRED_W : x;
+    const rulerY = y + 8 * d.m + 4 + (d.inline ? 0 : 12);
+    return {
+        clock, tired: box(tiredX, tiredY, 40, 8), gauge: box(tiredX + 43, tiredY + 2, 49, 4),
+        ruler: box(x, rulerY, 24 * d.p, 8), labels: box(x, rulerY + 10, 24 * d.p, 8),
+        box: box(x - K.OVERHANG, y, d.w, d.h),
+    };
+}
+
+function place(form, d, S, W, H, w, h, hud, G) {
+    const ox = Math.floor((w - W * S) / 2), oy = Math.floor((h - H * S) / 2);
+    const p = { S, W, H, ox, oy, form, hud, m: d.m, pitch: d.p, inline: d.inline, tabs: [] };
+    const hudH = hud ? K.HUD_H : 0;
+    if (form === 'row') {
+        const content = Math.max(d.cw, K.WIN_W + G + K.SCROLL_W);
+        const x = Math.floor((W - content - 2 * K.OVERHANG) / 2) + K.OVERHANG;
+        const lower = Math.max(K.WIN_H, K.QUIET_H);
+        const gaps = hud ? 3 : 2;
+        const g = Math.floor((H - K.TOP - hudH - d.h - lower) / gaps);
+        const dayY = K.TOP + (hud ? hudH + g : 0), lowY = dayY + d.h + g;
+        const gx = clamp(content - K.WIN_W - K.SCROLL_W, G, 16);
+        Object.assign(p, {
+            hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
+            day: dayParts(d, x, dayY), window: box(x, lowY, K.WIN_W, K.WIN_H),
+            quiet: box(x + K.WIN_W + gx, lowY, K.SCROLL_W, K.QUIET_H), quietForm: 'column',
+        });
+    } else if (form === 'stack' || form === 'pages') {
+        const cw = Math.max(d.cw, K.WIN_W, K.SCROLL_W, hud ? Math.max(K.HUD_L, K.HUD_R) : 0);
+        const tw = Math.max(cw, d.cw + 2 * K.OVERHANG);
+        const x = Math.max(K.SIDE_MIN, Math.floor((W - tw) / 2)) + Math.floor((tw - cw) / 2);
+        const bandH = hud ? 2 * K.HUD_H + K.HUD_PAIR : 0;
+        const lower = form === 'pages' ? K.TAB_H + 4 + Math.max(K.WIN_H, K.QUIET_H) : K.WIN_H + K.QUIET_H;
+        const gaps = (hud ? 1 : 0) + (form === 'pages' ? 2 : 3);
+        const g = Math.floor((H - K.TOP - bandH - d.h - lower) / gaps);
+        const dayY = K.TOP + (hud ? bandH + g : 0);
+        const lowY = dayY + d.h + g;
+        Object.assign(p, {
+            hudL: box(x, K.TOP, K.HUD_L, K.HUD_H), hudR: box(x + cw - K.HUD_R, K.TOP + K.HUD_H + K.HUD_PAIR, K.HUD_R, K.HUD_H),
+            day: dayParts(d, clamp(x, K.OVERHANG, W - K.OVERHANG - d.cw), dayY), quietForm: 'column',
+        });
+        if (form === 'stack') {
+            p.window = box(x, lowY, K.WIN_W, K.WIN_H);
+            p.quiet = box(x, lowY + K.WIN_H + g, K.SCROLL_W, K.QUIET_H);
+        } else {
+            const half = Math.floor(cw / 2);
+            const hitH = Math.max(K.TAB_H, Math.ceil(K.HIT / S));
+            const hy = clamp(lowY + K.TAB_H / 2 - hitH / 2, 0, H - hitH);
+            p.tabs = [['items', 'ITEMS'], ['found', 'FOUND']].map(([id, label], i) => ({
+                id, label, ...box(x + i * half, lowY, half - (i ? 0 : 2), K.TAB_H),
+                hit: box(x + i * half, hy, half - (i ? 0 : 2), hitH),
+            }));
+            const pageY = lowY + K.TAB_H + 4;
+            p.window = box(x, pageY, K.WIN_W, K.WIN_H);
+            p.quiet = box(x, pageY, K.SCROLL_W, K.QUIET_H);
+        }
+    } else {  // strip
+        const dw = Math.max(d.w, K.OVERHANG + 2 * K.FIND_W + K.FIND_GAP, K.SCROLL_W);
+        const used = 2 * K.SIDE + (hud ? K.HUD_L + K.HUD_R : 0) + dw + K.WIN_W;
+        const g = Math.floor((W - used) / (hud ? 3 : 1));
+        const dayX = K.SIDE + (hud ? K.HUD_L + g : 0) + K.OVERHANG;
+        const gv = Math.floor((H - K.TOP - d.h - K.QUIET_STRIP_H) / 2);
+        Object.assign(p, {
+            hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
+            day: dayParts(d, dayX, K.TOP),
+            window: box(dayX - K.OVERHANG + dw + g, K.TOP, K.WIN_W, K.WIN_H),
+            quiet: box(dayX, K.TOP + d.h + gv, 2 * K.FIND_W + K.FIND_GAP, K.QUIET_STRIP_H), quietForm: 'strip',
+        });
+    }
+    if (!hud) { delete p.hudL; delete p.hudR; }
+    return p;
+}
+
+// ---- Model (from the feed) -----------------------------------------------------------------
+const two = n => String(n).padStart(2, '0');
+function gameTime(min) {
+    const h = Math.floor(min / 60), m = Math.round(min % 60);
+    return h > 0 ? `${h}h${two(m)}` : `${m}m`;
+}
+function cut(s, cells) {
+    return s.length <= cells ? s : s.slice(0, Math.max(0, cells - 3)) + '...';
+}
+const hud3 = v => (Array.isArray(v) ? v : [0, 0]).map(n => clamp(Math.round(n), 0, 999));  // 3-cell fields
+const ITEM_ART = (it) => (it.id === 'bread' || it.id === 'milk') ? `item-${it.id}-${clamp(it.stage ?? 0, 0, 2)}` : `item-${it.id}`;
+
+function model(s) {
+    const c = s.clock && typeof s.clock.min === 'number' ? s.clock : null;
+    const f = s.fusion ?? {};
+    const held = (f.learned ?? []).find(x => x.id === f.active);
+    const bag = (Array.isArray(s.bag) ? s.bag : []).slice(0, 12).map(it => {
+        const perish = it.next_min != null && it.stage_min > 0;
+        return { key: `${it.id}|${it.name}`, name: it.name, art: ITEM_ART(it), next: perish ? it.next_min : null,
+            frac: perish ? clamp(it.next_min / it.stage_min, 0, 1) : null };
+    });
+    const soon = bag.filter(b => b.next != null).sort((a, b) => a.next - b.next)[0] ?? null;
+    const sc = s.scrolls ?? {};
+    const found = (Array.isArray(sc) ? sc : sc.found ?? []).filter(k => SCROLLS[k]);
+    const equipped = found.includes(sc.equipped) ? sc.equipped : null;
+    return {
+        hp: hud3(s.hp), bp: hud3(s.bp), money: clamp(Math.floor(s.drans ?? 0), 0, 9999999),
+        skill: held ? held.name : 'Fusion',
+        day: c ? c.day : null, dow: c ? c.dow : '', min: c ? clamp(Math.floor(c.min), 0, 1439) : null,
+        tired: c && typeof s.sleep === 'number' ? clamp(s.sleep, 0, 1) : null,
+        bag, soon, hasBag: Array.isArray(s.bag),
+        scrolls: equipped ? [equipped, ...found.filter(k => k !== equipped)] : found, equipped,
+        finds: FINDS.filter(([k]) => (s[k] ?? 0) >= 1).map(([k, word]) => ({ k, word, n: Math.min(99, s[k]) })),
+    };
+}
+
+// ---- Drawing helpers: everything in native px; Slint multiplies by S -----------------------
+const col = h => `color:${h}`;
+const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+function band(stops, i, n) {  // colour i of n bands between two stops, on 8-bit values
+    return hex(stops[0].map((v, k) => Math.round(v + (stops[1][k] - v) * (n > 1 ? i / (n - 1) : 0))));
+}
+function gradient(out, x, y, w, h, stops, steps) {  // horizontal bands, top to bottom
+    let y0 = 0;
+    for (let r = 1; r <= h; r++) {
+        const lv = k => Math.round((steps - 1) * k / Math.max(1, h - 1));
+        if (r === h || lv(r) !== lv(y0)) {
+            out.push({ x, y: y + y0, w, h: r - y0, c: col(band(stops, lv(y0), steps)) });
+            y0 = r;
+        }
+    }
+}
+// A glyph run: one sprite per glyph from the ink's sheet. adv 8 (the HUD face) or 6 (the
+// narrow Day line: a 7-wide clip, so neighbours overlap only on outline pixels).
+function run(out, str, x, y, ink, m = 1, adv = ADV) {
+    const clip = adv === ADV ? 8 : 7;
+    for (let i = 0; i < str.length; i++) {
+        const k = GLYPHS.indexOf(str[i]);
+        if (k <= 0) continue;
+        out.push({ x: x + i * adv * m, y, w: clip * m, h: CELL_H * m, sx: (k % 16) * 8, sy: Math.floor(k / 16) * CELL_H,
+            sw: clip, sh: CELL_H, src: `img:art/font-${ink}.png` });
+    }
+    return out;
+}
+// The run's drawn width: the last 8 px cell ends in an empty column; a narrow cell is 7 wide.
+const runW = (str, m = 1, adv = ADV) => (adv === ADV ? str.length * 8 - 1 : str.length * 6 + 1) * m;
+const runRight = (out, str, right, y, ink, m = 1, adv = ADV) => run(out, str, right - runW(str, m, adv), y, ink, m, adv);
+const sprite = (out, name, x, y, w, h) => out.push({ x, y, w, h, sx: 0, sy: 0, sw: w, sh: h, src: `img:art/${name}.png` });
+// A bar in the HUD's construction: a 1 px black frame round a 2 px fill (§6.1).
+function bar(out, x, y, w, parts) {
+    out.push({ x, y, w, h: 4, c: col(T.frame) });
+    let at = x + 1;
+    for (const [len, c] of parts) if (len > 0) { out.push({ x: at, y: y + 1, w: len, h: 2, c: col(c) }); at += len; }
+}
+
+// ---- The static layer: frames, wells, dials, icons and text --------------------------------
+function drawHud(p, m, o) {
+    if (!p.hudL) return;
+    const L = p.hudL, R = p.hudR;
+    sprite(o.art, 'dial', L.x, L.y, 39, 39);
+    run(o.text, `HP·${m.hp[0]}/${m.hp[1]}`, L.x + 42, L.y + 12, 'pale');
+    run(o.text, `BP·${m.bp[0]}/${m.bp[1]}`, L.x + 42, L.y + 32, 'green');
+    run(o.text, '¤', R.x, R.y + 12, 'pale');
+    runRight(o.text, String(m.money), R.x + 80, R.y + 12, 'pale');
+    run(o.text, cut(m.skill, 10), R.x, R.y + 22, 'blue');
+    if (m.day != null) {
+        run(o.text, 'Day:', R.x, R.y + 32, 'gold', 1, NARROW);
+        runRight(o.text, `${m.day} ${m.dow}`, R.x + 80, R.y + 32, 'gold', 1, NARROW);
+    }
+    sprite(o.art, 'portrait', R.x + 84, R.y, 39, 39);
+    o.strings.push(`HP·${m.hp[0]}/${m.hp[1]}`, `BP·${m.bp[0]}/${m.bp[1]}`, String(m.money), cut(m.skill, 10));
+    if (m.day != null) o.strings.push('Day:', `${m.day} ${m.dow}`);
+}
+
+function drawRuler(p, o) {
+    const r = p.day.ruler, P = p.pitch;
+    o.base.push({ ...r, c: col(T.gold[1]) });
+    o.base.push({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: 6, c: col(T.gold[3]) });
+    o.base.push({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: 1, c: col(T.gold[5]) });
+    o.base.push({ x: r.x + 1, y: r.y + 1, w: 1, h: 5, c: col(T.gold[5]) });
+    o.base.push({ x: r.x + 2, y: r.y + 2, w: r.w - 4, h: 4, c: col(T.well) });
+    for (const x of [r.x, r.x + r.w - 2]) o.base.push({ x, y: r.y + 3, w: 2, h: 2, c: col(T.rivet) });
+    for (const hr of [6, 12, 18]) {
+        const s = String(hr);
+        run(o.text, s, r.x + hr * P - 4 * s.length + 1, p.day.labels.y, 'quiet');
+        o.strings.push(s);
+    }
+}
+
+function drawWindow(p, m, o) {
+    const b = p.window, caption = m.soon != null;
+    const h = caption ? K.WIN_H : K.WIN_BARE;
+    o.base.push({ x: b.x, y: b.y, w: b.w, h, c: col(T.rim) });
+    o.base.push({ x: b.x + 1, y: b.y + 1, w: b.w - 2, h: h - 2, c: col(T.rimIn) });
+    gradient(o.base, b.x + 2, b.y + 15, b.w - 4, h - 17, T.fill, FILL_STEPS);
+    gradient(o.base, b.x + 2, b.y + 2, b.w - 4, 13, T.title, TITLE_STEPS);
+    run(o.text, 'ITEMS', b.x + (b.w - 40) / 2, b.y + 4, 'blue');
+    o.strings.push('ITEMS');
+    for (let i = 0; i < 12; i++) {
+        const x = b.x + 8 + (i % 6) * 20, y = b.y + 21 + Math.floor(i / 6) * 24;
+        o.base.push({ x, y, w: 18, h: 18, c: col(T.slot) });
+        const it = m.bag[i];
+        if (!it) continue;
+        sprite(o.art, it.art, x + 1, y + 1, 16, 16);
+        if (it.frac != null) {
+            const len = Math.round(16 * it.frac);
+            bar(o.base, x, y + 19, 18, [[len, T.spoil], [16 - len, T.frame]]);
+        }
+    }
+    if (caption) {
+        const t = gameTime(m.soon.next);
+        const cells = Math.floor((118 - runW(t) - 8 + 1) / ADV);
+        const name = cut(m.soon.name, cells);
+        run(o.text, name, b.x + 8, b.y + 69, 'blue');
+        runRight(o.text, t, b.x + 126, b.y + 69, 'gold');
+        o.strings.push(name, t);
+    }
+}
+
+function drawQuiet(b, form, m, o) {
+    let y = b.y;
+    if (m.scrolls.length) {
+        let x = b.x;
+        m.scrolls.forEach((k, i) => {
+            sprite(o.art, `scroll-${k}`, x, y, 16, 16);
+            x += 18;
+            if (i === 0 && m.equipped) {
+                run(o.text, SCROLLS[k], x, y + 4, 'pale');
+                o.strings.push(SCROLLS[k]);
+                x += runW(SCROLLS[k]) + 5;
+            }
+        });
+        y += 20;
+    }
+    const rows = form === 'strip' ? Math.ceil(m.finds.length / 2) : m.finds.length;
+    m.finds.forEach((f, i) => {
+        const c = rows ? Math.floor(i / rows) : 0;
+        const x = b.x + c * (K.FIND_W + K.FIND_GAP), fy = y + (i - c * rows) * K.FIND_PITCH + 3;
+        sprite(o.art, `find-${FIND_ART[f.k]}`, x, fy, 8, 8);
+        run(o.text, f.word, x + 11, fy, 'pale');
+        runRight(o.text, String(f.n), x + K.FIND_W, fy, 'gold');
+        o.strings.push(f.word, String(f.n));
+    });
+}
+
+function drawTabs(p, page, o) {
+    for (const t of p.tabs) {
+        const sel = t.id === page;
+        if (sel) gradient(o.base, t.x, t.y, t.w, t.h, T.title, TITLE_STEPS);
+        run(o.text, t.label, t.x + Math.floor((t.w - 39) / 2), t.y + 3, sel ? 'blue' : 'quiet');
+        o.strings.push(t.label);
+    }
+}
+
+function drawStatic(p, m, page) {
+    const o = { base: [], art: [], text: [], strings: [] };
+    drawHud(p, m, o);
+    if (m.tired != null) {
+        run(o.text, 'Tired', p.day.tired.x, p.day.tired.y, 'pale');
+        o.strings.push('Tired');
+    }
+    drawRuler(p, o);
+    const showItems = p.form !== 'pages' || page === 'items';
+    const showFound = p.form !== 'pages' || page === 'found';
+    if (showItems) drawWindow(p, m, o);
+    if (showFound) drawQuiet(p.quiet, p.quietForm, m, o);
+    if (p.form === 'pages') drawTabs(p, page, o);
+    return o;
+}
+
+// ---- The live layer: values that move (bars, ticks, flashes) -------------------------------
+function drawLive(p, m, mo) {
+    const out = [];
+    if (p.hudL) {
+        const L = p.hudL;
+        const hp = m.hp[1] > 0 ? Math.round(47 * clamp(m.hp[0] / m.hp[1], 0, 1)) : 0;
+        const bp = m.bp[1] > 0 ? Math.round(47 * clamp(m.bp[0] / m.bp[1], 0, 1)) : 0;
+        bar(out, L.x + 43, L.y + 21, 49, [[hp, T.hp], [47 - hp, T.miss]]);
+        bar(out, L.x + 43, L.y + 27, 49, [[bp, T.bp], [47 - bp, T.frame]]);
+    }
+    if (mo.tired != null) {
+        const g = p.day.gauge, len = Math.round(47 * mo.tired);
+        bar(out, g.x, g.y, 49, [[len, mo.tired >= 0.7 ? T.miss : T.tired], [47 - len, T.well]]);
+        out.push({ x: g.x + 1 + Math.round(47 * 0.7), y: g.y, w: 1, h: 4, c: col(T.frame) });  // the 70 % notch
+    }
+    const r = p.day.ruler, P = p.pitch;
+    for (let hr = 1; hr < 24; hr++) {
+        const long = hr % 6 === 0;
+        out.push({ x: r.x + hr * P, y: r.y + (long ? 2 : 4), w: 1, h: long ? 4 : 2, c: col(mo.ticksLit ? T.flash : T.gold[0]) });
+    }
+    if (p.form !== 'pages' || mo.page === 'items') {
+        for (const i of mo.wells) {
+            const x = p.window.x + 8 + (i % 6) * 20, y = p.window.y + 21 + Math.floor(i / 6) * 24;
+            for (const e of [[x, y, 18, 1], [x, y + 17, 18, 1], [x, y, 1, 18], [x + 17, y, 1, 18]])
+                out.push({ x: e[0], y: e[1], w: e[2], h: e[3], c: col(T.rim) });
+        }
+    }
+    return out;
+}
+
+const markerX = (p, min) => Math.min(24 * p.pitch - 1, Math.floor(min * p.pitch / 60));
+
+// ---- Motion (§8, docs/DIRECTION.md): every move is a function of env.t ---------------------
+let mem = null;
+function reset() {
+    mem = { size: null, sizeAt: 0, settled: false, shown: null, prevKeys: null, newDay: null, flash: {},
+            page: 'items', discAt: null, cache: { key: null, o: null } };
+}
+reset();
+
+function on(name, args) {
+    if (name === 'page' && (args[0] === 'items' || args[0] === 'found')) mem.page = args[0];
+    return null;
+}
+
+// Stepped linear: whole native px from a to b over [at, at + dur].
+function stepped(a, b, t, at, dur) {
+    if (!MOTION || t >= at + dur) return b;
+    if (t < at) return a;
+    return Math.round(a + (b - a) * (t - at) / dur);
+}
+
+function motion(p, m, t) {
+    const mo = { ticksLit: false, wells: [], tired: m.tired, markerX: m.min == null ? null : markerX(p, m.min), busy: false };
+    const nd = mem.newDay;
+    if (nd && MOTION) {
+        const at = nd.at + K.FLASH_S;
+        mo.ticksLit = t < nd.at + K.FLASH_S;
+        if (mo.markerX != null) mo.markerX = stepped(0, mo.markerX, t, at, K.MOVE_S);
+        if (mo.tired != null && nd.tired != null) {
+            const px = stepped(Math.round(47 * nd.tired), Math.round(47 * mo.tired), t, at, K.MOVE_S);
+            mo.tired = t >= at + K.MOVE_S ? mo.tired : px / 47;
+        }
+        mo.busy = t < at + K.MOVE_S + 0.05;
+    }
+    if (MOTION) for (const [i, at] of Object.entries(mem.flash)) {
+        if (t - at < K.FLASH_S) { mo.wells.push(Number(i)); mo.busy = true; }
+    }
+    return mo;
+}
+
+// What changed between two shown models: the new day and the wells that changed.
+function events(prev, m, prevScene, scene, t) {
+    if (!prev) return;
+    if (prevScene !== 'field' && scene === 'field' && m.day != null && prev.day != null && m.day > prev.day)
+        mem.newDay = { at: t, tired: prev.tired };
+    for (let i = 0; i < 12; i++) {
+        const a = prev.bag[i]?.key ?? '', b = m.bag[i]?.key ?? '';
+        if (a !== b && prev.hasBag && m.hasBag) mem.flash[i] = t;
+    }
+}
+
+// ---- Tick ----------------------------------------------------------------------------------
 function tick(state, env) {
     const t = env.t;
-    mem.now = t;
     const size = `${env.w}x${env.h}`;
     if (size !== mem.size) { mem.size = size; mem.sizeAt = t; mem.settled = false; }
     // Compositors resize a new window: draw nothing until the size holds 0.15 s.
     if (!mem.settled && t - mem.sizeAt < 0.15) return { ready: false, busy: true };
     mem.settled = true;
     if (!state || state.valid !== true) {
-        mem.keys = null;
+        mem.shown = null; mem.newDay = null; mem.flash = {};
         return { ready: false, busy: false };
     }
-    const m = model(state);
-    const keys = panelKeys(m);
-    for (const k of ORDER) {
-        if (mem.keys && mem.keys[k] !== keys[k]) {
-            mem.glint[k] = t;
-            if (t - mem.tabAt > K.TAB_HOLD_S) mem.tab = k;  // the overflow tab follows the news
-        }
-    }
-    mem.keys = keys;
-    const want = state.scene !== 'field' ? DIM.TO : 1;
-    if (want !== mem.dim.to) mem.dim = { from: dimAt(t), to: want, at: t };
+    // Standby (sleep, load, cutscene): the values freeze at the last field state (§8).
+    const scene = state.scene === 'field' ? 'field' : 'standby';
+    if (scene === 'field' || !mem.shown) {
+        const m = model(state);
+        if (mem.shown) events(mem.shown.m, m, mem.shown.scene, scene, t);
+        mem.shown = { m, scene };
+    } else mem.shown.scene = scene;
+    const m = mem.shown.m;
+    // The feed stopped (§11 error): the last values stay; after 5 s the clock turns quiet.
+    if (env.connected !== false) mem.discAt = null;
+    else if (mem.discAt == null) mem.discAt = t;
+    const stale = mem.discAt != null && t - mem.discAt >= K.STALE_S;
 
     const p = plan(env.w, env.h);
-    const hpF = m.hp[1] ? m.hp[0] / m.hp[1] : 0, bpF = m.bp[1] ? m.bp[0] / m.bp[1] : 0;
-    const glint = k => (MOTION && mem.glint[k] != null ? clamp(1 - (t - mem.glint[k]) / GLINT_S, 0, 1) : 0);
-    const panels = ORDER.map(k => ({
-        kind: k, title: TITLES[k], glint: glint(k),
-        show: !p.tabbed || mem.tab === k, ...(p.panels[k] ?? NO_BOX),
-    }));
-    const tabs = p.tabs.map(tb => ({ ...tb, label: TITLES[tb.kind], sel: tb.kind === mem.tab, glint: glint(tb.kind) }));
-    const out = {
+    const key = `${size}|${mem.page}|${JSON.stringify(m)}`;
+    if (mem.cache.key !== key) mem.cache = { key, o: drawStatic(p, m, mem.page) };
+    const o = mem.cache.o;
+    const mo = motion(p, m, t);
+    mo.page = mem.page;
+    const clock = [];
+    const c = p.day.clock;
+    if (m.min == null || stale) run(clock, m.min == null ? '--:--' : clockText(m.min), c.x, c.y, 'quiet', p.m);
+    else run(clock, clockText(m.min), c.x, c.y, 'pale', p.m);
+    const r = p.day.ruler;
+    return {
         ready: true,
-        dim: dimAt(t),
-        f: p.F, pf: p.P, g: p.G, dial: p.D, form: p.form,
-        'hud-l': p.left, 'hud-r': p.right, panels, tabs, tabbed: p.tabbed,
-        'hp-text': `HP·${pad(m.hp[0], 3)}/${pad(m.hp[1], 3)}`,
-        'bp-text': `BP·${pad(m.bp[0], 3)}/${pad(m.bp[1], 3)}`,
-        'hp-frac': hpF, 'hp-trail': trail('hp', hpF, t),
-        'bp-frac': bpF, 'bp-trail': trail('bp', bpF, t),
-        money: m.money, 'fusion-label': m.fusionLabel, 'day-num': m.dayNum,
-        portrait: m.portrait, orb: 'img:art/dial-orb.png', 'drans-icon': 'img:art/drans.png',
-        clock: m.clock, night: m.night, 'now-frac': m.nowFrac, sky: m.sky,
-        'night-from': K.NIGHT[0] / 1440, 'night-to': K.NIGHT[1] / 1440,
-        sleep: m.sleep,
-        learned: m.learned,
-        hand: 'img:art/hand.png',
-        bag: m.bag, bincho: `×${m.bincho}`, minku: `×${m.minku}`, figures: `×${m.figures}`, scrolls: m.scrolls,
-        'minku-icon': 'img:art/minku.png',
-        'bincho-icon': 'img:art/bincho.png', 'figure-icon': 'img:art/figure.png',
+        busy: mo.busy || (mem.discAt != null && !stale),
+        s: p.S, ox: p.ox, oy: p.oy, cw: p.W, ch: p.H,
+        base: o.base, art: o.art, text: o.text, clock, live: drawLive(p, m, mo),
+        'marker-on': mo.markerX != null,
+        'marker-x': mo.markerX == null ? 0 : r.x + mo.markerX - 4, 'marker-y': r.y - 1,
+        hits: p.tabs.map(tb => ({ id: tb.id, ...tb.hit })),
     };
-    out.busy = ORDER.some(k => glint(k) > 0) || out['hp-trail'] - hpF > 1e-4
-        || out['bp-trail'] - bpF > 1e-4 || Math.abs(out.dim - mem.dim.to) > 1e-4;
-    return out;
 }
 
-// For tests/test-plan.js under node; QuickJS has no module object.
-if (typeof module !== 'undefined') module.exports = { plan, model, tick, on, reset, K, ORDER };
+const clockText = min => `${two(Math.floor(min / 60))}:${two(min % 60)}`;
+
+// For tests (node): the visible strings at rest, and the drawing, for one state and size.
+function inspect(state, w, h, page = 'items') {
+    const p = plan(w, h), m = model(state), o = drawStatic(p, m, page);
+    const clock = m.min == null ? '--:--' : clockText(m.min);
+    return { plan: p, model: m, strings: [clock, ...o.strings], static: o };
+}
+const palette = () => [
+    ...Array.from({ length: FILL_STEPS }, (_, i) => band(T.fill, i, FILL_STEPS)),
+    ...Array.from({ length: TITLE_STEPS }, (_, i) => band(T.title, i, TITLE_STEPS)),
+    T.hp, T.miss, T.bp, T.frame, ...T.gold, T.rivet, T.well, T.rim, T.rimIn, T.slot, T.tired, T.flash, T.spoil,
+];
+
+if (typeof module !== 'undefined') module.exports = { plan, model, tick, on, reset, inspect, palette, K, T, markerX };

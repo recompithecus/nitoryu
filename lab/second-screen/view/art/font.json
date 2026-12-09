@@ -1,0 +1,57 @@
+{
+ "cell": [
+  8,
+  9
+ ],
+ "cols": 16,
+ "advance": 8,
+ "narrow_advance": 6,
+ "narrow_clip": 7,
+ "cap": 6,
+ "inks": [
+  "blue",
+  "gold",
+  "green",
+  "pale",
+  "quiet"
+ ],
+ "glyphs": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·¤",
+ "colours": {
+  "pale": [
+   "#f0f0f8",
+   "#b8b8e0",
+   "#7878b8",
+   "#181838"
+  ],
+  "green": [
+   "#f8f830",
+   "#98f830",
+   "#30e030",
+   "#202020"
+  ],
+  "blue": [
+   "#f8f8f8",
+   "#b8d8f8",
+   "#6098f8",
+   "#001898"
+  ],
+  "gold": [
+   "#d8f8f8",
+   "#f8f878",
+   "#f8e030",
+   "#202030"
+  ],
+  "quiet": [
+   "#7878b8",
+   "#7878b8",
+   "#7878b8",
+   "#181838"
+  ],
+  "money": [
+   "#f8e800",
+   "#f8b000",
+   "#f88800",
+   "#181838"
+  ]
+ }
+}
