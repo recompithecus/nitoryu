@@ -8,8 +8,10 @@
  * game keeps its original 4:3 picture.
  *
  * The rest of the widening is per-game config in game.toml [widescreen] and
- * one function-entry hook (below). Everything is identity while the display
- * aspect is 4:3: the live widescreen margin is then 0.
+ * three plugin pieces below: an entry hook on the object visibility test, a
+ * wrap of the field overlay's terrain footprint function, and a VBlank pass
+ * that docks the HUD. Each is identity while the display aspect is 4:3: the
+ * live widescreen margin is then 0.
  */
 #include "mod_plugins.h"
 #include "cpu_state.h"
