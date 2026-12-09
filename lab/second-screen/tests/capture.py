@@ -83,7 +83,7 @@ def stage(view, feed_args, tmp):
     env = gl_env()
     sock = tmp / 'feed.sock'
     with tempfile.TemporaryFile() as display, \
-         process('Xvfb', '-displayfd', str(display.fileno()), '-screen', '0', '1600x1440x24', '-nolisten', 'tcp',
+         process('Xvfb', '-displayfd', str(display.fileno()), '-screen', '0', '1600x1440x24', '-nolisten', 'tcp', '-nocursor',
                  pass_fds=(display.fileno(),)) as xvfb, \
          process(sys.executable, str(LAB / 'mock/fake-feed.py'), *feed_args[:1], str(sock), *feed_args[1:],
                  stdout=sp.DEVNULL) as _feed:

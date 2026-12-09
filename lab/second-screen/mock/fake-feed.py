@@ -9,7 +9,8 @@ Usage: fake-feed.py <session.json> <sock> [--freeze SECONDS] [--once] [--from SE
   --stop-at S  stop serving after S real seconds and close the socket (the feed stops: §11 error).
 The schema is docs/FEED.md. A line goes out only when its content changes (the real reader
 repeats nothing either), checked 30 times a second; 't' is the feed's clock in seconds.
-A null 'clock' or 'bag' in a step removes the field (a partial state)."""
+A null 'clock' or 'bag' in a step removes the field (a partial state). Game time goes out in
+whole 15-minute steps, as the game keeps it."""
 import copy
 import json
 import os
@@ -22,13 +23,23 @@ from pathlib import Path
 WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Skyday', 'Sat', 'Sun']  # the manual's week; Skyday in full (§10)
 
 
+STEP = 15   # the game clock moves in 15-minute jumps (decomp notes; UI-CRITIQUE.md round 2, §14 item 8)
+
+
+def jumps(minutes):
+    """Game minutes as the game holds them: whole 15-minute steps."""
+    return int(minutes // STEP) * STEP
+
+
 def state_at(session, s):
     """The state at s seconds of the script: the start, every step up to s, and the clock run
-    forward at each span's clock_rate (game minutes per second). A food's next_min counts down
-    with the game clock from the step that set the bag."""
+    forward at each span's clock_rate (game minutes per second). The clock the feed sends moves
+    in whole 15-minute steps; the rate decides how often a step comes. A food's next_min counts
+    down with the game clock (in the same steps) from the step that set the bag."""
     st = copy.deepcopy(session['start'])
     clock, rate, since = st.pop('clock', None), st.pop('clock_rate', 0), 0.0
     run = 0.0          # game minutes the clock has run since the bag was last set
+    bag_at = None      # the clock (in minutes, not yet in steps) when the bag was last set
     for step in sorted(session['steps'], key=lambda x: x['at']):
         if step['at'] > s:
             break
@@ -42,12 +53,13 @@ def state_at(session, s):
             clock = new.pop('clock')
         if 'bag' in new:
             run = 0.0
+            bag_at = None if clock is None else clock['min']
         st.update(new)
     if clock is not None:
         clock['min'] += rate * (s - since)
     run += rate * (s - since)
     if clock is not None:
-        day_shift, minute = divmod(int(clock['min']), 1440)
+        day_shift, minute = divmod(jumps(clock['min']), 1440)
         dow = WEEK[(WEEK.index(clock['dow']) + day_shift) % 7]
         st['clock'] = {'day': clock['day'] + day_shift, 'dow': dow, 'min': minute}
     if st.get('bag') is None:
@@ -55,7 +67,9 @@ def state_at(session, s):
     else:
         for it in st['bag']:
             if it.get('next_min') is not None:
-                it['next_min'] = max(0, int(it['next_min'] - run))
+                # the food's time steps when the clock steps (same phase); without a clock, in its own steps
+                gone = jumps(clock['min']) - jumps(bag_at) if clock is not None and bag_at is not None else jumps(run)
+                it['next_min'] = max(0, jumps(it['next_min'] - gone))
     return st
 
 
