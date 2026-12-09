@@ -7,14 +7,44 @@
  * the game window opens. With the package off nothing here runs and the
  * game keeps its original 4:3 picture.
  *
- * The world widening itself (cull sites, HUD handling) is per-game config in
- * game.toml [widescreen]; every entry there is identity while the display
- * aspect is 4:3.
+ * The rest of the widening is per-game config in game.toml [widescreen] and
+ * one function-entry hook (below). Everything is identity while the display
+ * aspect is 4:3: the live widescreen margin is then 0.
  */
 #include "mod_plugins.h"
+#include "cpu_state.h"
 
 #include <stdio.h>
 #include <string.h>
+
+/*
+ * 0x80021174: the game's screen-window visibility test for an object (map
+ * blocks, props, actors). a0 packs the object's half-window, X in the low
+ * halfword and Y in the high one (0x7FFF7FFF = always visible); a1 points at
+ * the object's reference point. The function projects the point (RTPS, the
+ * projection centre is screen X 0) and returns 1 when -X < SX <= X and
+ * -Y < SY <= Y. Its three callers (0x8001F180, 0x8001FE34, 0x8002232C) pass
+ * the object's own window from obj+0x28 and skip the whole object on 0.
+ *
+ * On a wide view the visible screen reaches m native pixels further on each
+ * side, so the X half-window grows by m. The Y half-window, the projection
+ * and the game's own flag test stay as they are. m is 0 at 4:3.
+ */
+#define BFM_VISIBLE_TEST 0x80021174u
+#define BFM_ALWAYS_VISIBLE 0x7FFF7FFFu
+
+static void bfm_visible_test_entry(CPUState* cpu, uint32_t address) {
+    (void)address;
+    const int32_t margin = psx_mod_widescreen_x_margin();
+    const uint32_t window = cpu->gpr[4];
+    if (margin <= 0 || window == BFM_ALWAYS_VISIBLE) return;
+    const int32_t half_x = (int16_t)(window & 0xFFFFu);
+    if (half_x <= 0) return;
+    int32_t wide_x = half_x + margin;
+    if (wide_x > 0x7FFF) wide_x = 0x7FFF;
+    cpu->gpr[4] = (window & 0xFFFF0000u) | (uint32_t)wide_x;
+    psx_mod_counter_add("bfm.widescreen.visible_test_widened", 1);
+}
 
 static void bfm_widescreen_activate(void) {
     char aspect[16] = "";
@@ -35,4 +65,6 @@ static void bfm_widescreen_activate(void) {
 PSX_MOD_CONSTRUCTOR(bfm_register_widescreen_plugin) {
     (void)psx_mod_register_activation_plugin("bfm.widescreen",
                                              bfm_widescreen_activate);
+    (void)psx_mod_register_function_entry_plugin(
+        "bfm.widescreen", BFM_VISIBLE_TEST, bfm_visible_test_entry);
 }

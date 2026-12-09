@@ -36,6 +36,10 @@ bios_config = "psxrecomp/bios/SCPH1001.toml"
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
+# Trusted mod entry hooks; each runs only while the mod plan activates its
+# plugin (docs/MOD_PACKAGES.md). 0x80021174: the object screen-window
+# visibility test, widened by the widescreen plugin (bfm.widescreen).
+mod_function_entry_funcs = ["0x80021174"]
 
 [runtime]
 window_title = "Brave Fencer Musashi Recompiled"
