@@ -140,9 +140,16 @@ component BagBody inherits Rectangle {
     property <length> ln: 2 * pf;
     property <bool> wide: root.width >= 24 * pf;
     property <length> right-w: (root.width >= 20 * root.pf ? 10 : 7) * root.pf;
+    property <int> rows: max(1, Math.floor(root.height / root.ln));
+    property <bool> over: root.bag.length > root.rows;
     clip: true;
+    if root.over: GText {
+        x: 2 * root.pf; y: (root.rows - 1) * root.ln; height: root.ln; size: root.pf; color: Ink.gold;
+        text: "+" + (root.bag.length - root.rows + 1) + " more";
+    }
     if root.bag.length == 0: GText { x: 0; y: 0; height: root.ln; size: root.pf; color: Ink.pale; text: "No food"; }
     for f[i] in root.bag: Rectangle {
+        visible: !root.over || i < root.rows - 1;
         y: i * root.ln; height: root.ln;
         Pix { x: 0; y: (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: f.icon; }
         GText { x: 2 * root.pf; width: parent.width - self.x - root.right-w - (root.wide ? 7 * root.pf : root.pf); height: root.ln; size: root.pf; text: f.name; color: Ink.pale; }

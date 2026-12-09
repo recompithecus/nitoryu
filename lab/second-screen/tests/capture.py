@@ -151,12 +151,14 @@ def record(name, view, feed_args, seconds, w=1240, h=1080):
     print(mp4, gif, strip, sep='\n')
 
 
-def filmstrip(mp4, start, seconds, name):
-    """Every frame at 10 fps (one cell = 100 ms), six per row, for one move."""
+def filmstrip(mp4, start, seconds, name, crop=None):
+    """Every frame at 10 fps (one cell = 100 ms), six per row, for one move.
+    crop: an ffmpeg crop 'w:h:x:y' to show only the part that moves."""
     rows = max(1, round(seconds * 10 / 6 + .49))
     out = Path(mp4).with_name(f'strip-{name}.png')
-    sp.run(['ffmpeg', '-y', '-loglevel', 'error', '-ss', str(start), '-t', str(seconds), '-i', str(mp4), '-vf',
-            f'fps=10,scale=413:-1:flags=neighbor,tile=6x{rows}', '-frames:v', '1', str(out)], check=True)
+    pre = f'crop={crop},' if crop else ''
+    sp.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(mp4), '-ss', str(start), '-t', str(seconds), '-vf',
+            f'{pre}fps=10,scale=413:-1:flags=neighbor,tile=6x{rows}', '-frames:v', '1', str(out)], check=True)
     print(out)
 
 
@@ -169,7 +171,7 @@ def main():
         # the waiting state, then the whole session once.
         record('take', LAB / 'view', [str(SESSION), '--once'], 49)
     elif cmd == 'strip':
-        filmstrip(rest[0], float(rest[1]), float(rest[2]), rest[3])
+        filmstrip(rest[0], float(rest[1]), float(rest[2]), rest[3], rest[4] if len(rest) > 4 else None)
     elif cmd == 'reduced':
         with tempfile.TemporaryDirectory(prefix='musashi-rm-') as d:
             view = Path(d) / 'view'
