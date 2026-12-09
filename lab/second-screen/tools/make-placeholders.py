@@ -8,8 +8,8 @@ material and 16 colours per sprite, all from §4.2 or a ramp declared in RAMPS b
 view shows them only at the integer scale S. Nothing here is read from the game: the real
 art is decoded later on the build host and replaces these files one to one at the same sizes.
 
-Writes: dial.png, portrait.png (39x39), marker.png (9x9), item-*.png and scroll-*.png
-(16x16), find-*.png (8x8), and palette.json (every declared colour, for check-look A2).
+Writes: dial.png, portrait.png (39x39), marker.png (9x9), item-*.png (16x16), scroll-*.png
+and find-*.png (8x8 glyph-icons), and palette.json (every declared colour, for check-look A2).
 Usage: tools/make-placeholders.py"""
 import json
 import os
@@ -293,24 +293,19 @@ def key():
     s.save('item-key')
 
 
-# ---- Scrolls (16x16): a rolled scroll with an element mark -----------------------------------
-MARKS = {
-    'earth': (['..#..', '.###.', '#####'], EARTH),
-    'water': (['.#...', '#.#.#', '...#.'], WATER),
-    'fire': (['..#..', '.##..', '.###.', '#####'][1:], FIRE),
-    'wind': (['###..', '...#.', '.##..'], WIND),
-    'sky': (['.#.#.', '..#..', '.#.#.'], SKY),
-}
+# ---- Scrolls (8x8 glyph-icons, as the find glyphs; UI-CRITIQUE.md round 2, defect 3) --------
+# A rolled scroll: a rod at the top and the bottom, the paper between, and one band in the
+# element's colour (a guess until the game's scrolls are decoded). The 1 px outline is #181838.
+ELEMENTS = {'earth': EARTH, 'water': WATER, 'fire': FIRE, 'wind': WIND, 'sky': SKY}
+SCROLL_ROWS = ['111111', '.2222.', '.3333.', '.4444.', '.2222.', '111111']
 
 
 def scroll(name):
-    paper = mask(16, 16, lambda d: d.rectangle([4, 3, 11, 12], fill=1))
-    rods = mask(16, 16, lambda d: (d.rectangle([1, 2, 3, 13], fill=1), d.rectangle([12, 2, 14, 13], fill=1)))
-    s = item('scroll', [(paper, RAMPS['glass']), (rods, GOLD[6:3:-1])])
-    rows, ramp = MARKS[name]
-    m = grid(rows, 8 - len(rows[0]) // 2 - 1 + 1, 8 - len(rows) // 2)['#']
-    s.paint(m, ramp[1])
-    s.paint({p for p in m if (p[0] + 1, p[1] + 1) not in m and (p[0], p[1] + 1) not in m}, ramp[2])
+    ramp = ELEMENTS[name]
+    s = Sprite(8, 8)
+    tones = {'1': GOLD[4], '2': RAMPS['glass'][1], '3': ramp[0], '4': ramp[1]}
+    for ch, m in grid(SCROLL_ROWS, 1, 1).items():
+        s.paint(m, tones[ch])
     s.outline()
     s.save(f'scroll-{name}')
 
@@ -348,7 +343,7 @@ def main():
     for i in range(3):
         bread(i); milk(i)
     cheese(); herb(); key()
-    for n in MARKS:
+    for n in ELEMENTS:
         scroll(n)
     for n in FINDS:
         find(n)

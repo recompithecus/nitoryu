@@ -1,12 +1,50 @@
 {
  "cell": [
+  9,
+  9
+ ],
+ "narrow_cell": [
   8,
   9
  ],
  "cols": 16,
  "advance": 8,
+ "clip": 9,
  "narrow_advance": 6,
  "narrow_clip": 7,
+ "narrow_inks": [
+  "pale",
+  "gold",
+  "quiet"
+ ],
+ "caps_right": {
+  "A": 8,
+  "B": 7,
+  "C": 7,
+  "D": 8,
+  "E": 8,
+  "F": 8,
+  "G": 8,
+  "H": 8,
+  "I": 7,
+  "J": 7,
+  "K": 8,
+  "L": 8,
+  "M": 8,
+  "N": 8,
+  "O": 8,
+  "P": 8,
+  "Q": 8,
+  "R": 8,
+  "S": 8,
+  "T": 8,
+  "U": 8,
+  "V": 8,
+  "W": 8,
+  "X": 8,
+  "Y": 8,
+  "Z": 8
+ },
  "cap": 6,
  "inks": [
   "blue",
@@ -18,6 +56,20 @@
  "glyphs": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·¤",
  "clock": "0123456789:-",
  "clock_cell": "6m + 2",
+ "clock_lead": {
+  "0": 0,
+  "1": 1,
+  "2": 0,
+  "3": 0,
+  "4": 0,
+  "5": 0,
+  "6": 0,
+  "7": 0,
+  "8": 0,
+  "9": 0,
+  ":": 2,
+  "-": 1
+ },
  "colours": {
   "pale": [
    "#f0f0f8",
