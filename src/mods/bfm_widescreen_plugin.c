@@ -13,6 +13,7 @@
  */
 #include "mod_plugins.h"
 #include "cpu_state.h"
+#include "func_override.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -57,43 +58,41 @@ static void bfm_visible_test_entry(CPUState* cpu, uint32_t address) {
  * {x, y, w, h} = {-160, -120, 320, 240} at 0x801DA9A0; the function casts
  * the four corners onto the ground and returns the footprint's world
  * rectangle, and the renderer walks only the map cells inside it. A wide
- * view needs the footprint of the wide screen, so a0 is pointed at a copy
- * of the rectangle that is m pixels wider on each side. The game's own
- * rectangle is not written. Another overlay can hold other code at this
- * address, so the hook acts only on this function's words and on a centred
- * rectangle.
+ * view needs the footprint of the wide screen.
+ *
+ * The override wraps the original: it widens x and w by m pixels per side,
+ * runs the original function, and puts the game's values back before it
+ * returns, so no guest state changes outside the call (snapshots wait until
+ * the override has returned). The residency guard declines the call when
+ * another overlay holds other code at this address.
  */
 #define BFM_FOOTPRINT 0x8017C294u
-static uint32_t s_wide_view_rect; /* guest address of the widened copy */
+static const uint32_t k_footprint_words[3] = {
+    0x27BDFEC8u, /* addiu sp,sp,-0x138 */
+    0xAFBE0130u, /* sw fp,0x130(sp) */
+    0x00C0F021u, /* move fp,a2 */
+};
 
-static int bfm_footprint_is_forest_function(void) {
-    return psx_mod_read_word(BFM_FOOTPRINT) == 0x27BDFEC8u &&        /* addiu sp,sp,-0x138 */
-           psx_mod_read_word(BFM_FOOTPRINT + 0x34u) == 0x84820004u && /* lh v0,4(a0) */
-           psx_mod_read_word(BFM_FOOTPRINT + 0x38u) == 0x84950000u;  /* lh s5,0(a0) */
-}
-
-static void bfm_footprint_entry(CPUState* cpu, uint32_t address) {
-    (void)address;
+static int bfm_footprint_wrap(CPUState* cpu) {
     const int32_t margin = psx_mod_widescreen_x_margin();
-    if (margin <= 0 || s_wide_view_rect == 0 || !bfm_footprint_is_forest_function())
-        return;
+    if (margin <= 0) return 0;
     const uint32_t rect = cpu->gpr[4];
-    const int32_t x = (int16_t)psx_mod_read_half(rect);
-    const int32_t w = (int16_t)psx_mod_read_half(rect + 4u);
-    if (w <= 0 || x != -(w / 2)) return;
-    int32_t wide_w = w + 2 * margin;
-    if (wide_w > 0x7FFF) wide_w = 0x7FFF;
-    psx_mod_write_half(s_wide_view_rect, (uint16_t)(int16_t)(-(wide_w / 2)));
-    psx_mod_write_half(s_wide_view_rect + 2u, psx_mod_read_half(rect + 2u));
-    psx_mod_write_half(s_wide_view_rect + 4u, (uint16_t)wide_w);
-    psx_mod_write_half(s_wide_view_rect + 6u, psx_mod_read_half(rect + 6u));
-    cpu->gpr[4] = s_wide_view_rect;
+    const uint16_t x = psx_mod_read_half(rect);
+    const uint16_t w = psx_mod_read_half(rect + 4u);
+    const int32_t sx = (int16_t)x, sw = (int16_t)w;
+    if (sw <= 0 || sx != -(sw / 2)) return 0;
+    int32_t wide_w = sw + 2 * margin;
+    if (wide_w > 0x7FFE) wide_w = 0x7FFE;
+    psx_mod_write_half(rect, (uint16_t)(int16_t)(-(wide_w / 2)));
+    psx_mod_write_half(rect + 4u, (uint16_t)wide_w);
+    func_override_call_original(cpu);
+    psx_mod_write_half(rect, x);
+    psx_mod_write_half(rect + 4u, w);
     psx_mod_counter_add("bfm.widescreen.footprint_widened", 1);
+    return 1;
 }
 
 static void bfm_widescreen_activate(void) {
-    if (s_wide_view_rect == 0)
-        s_wide_view_rect = psx_mod_alloc_guest_memory(8u, 8u);
     char aspect[16] = "";
     (void)psx_mod_current_option_value("aspect", aspect, sizeof aspect);
 
@@ -114,6 +113,7 @@ PSX_MOD_CONSTRUCTOR(bfm_register_widescreen_plugin) {
                                              bfm_widescreen_activate);
     (void)psx_mod_register_function_entry_plugin(
         "bfm.widescreen", BFM_VISIBLE_TEST, bfm_visible_test_entry);
-    (void)psx_mod_register_function_entry_plugin(
-        "bfm.widescreen", BFM_FOOTPRINT, bfm_footprint_entry);
+    (void)psx_mod_register_function_override(
+        "bfm.widescreen:footprint", BFM_FOOTPRINT, bfm_footprint_wrap,
+        k_footprint_words, 3, FO_CREDIT_SELF);
 }
