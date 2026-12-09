@@ -68,6 +68,21 @@ native_wide = true
 # save screens) and movies stay 4:3 with side bars.
 gte_game_mode = true
 
+# Terrain block screen-X rejects in the field overlay's terrain renderer
+# (loaded at 0x8017C974 in the Chapter 1 forest; not in the main EXE). For
+# each block the renderer projects its corners, then rejects the block when
+# the rightmost corner is left of the screen (slti v0,a2,-0xA0; the test sits
+# twice, once in a branch delay slot) or the leftmost corner is right of it
+# (slti v0,t0,0xA1). Five block kinds, five copies. While widened each bound
+# moves out by the live margin; identity at 4:3. Overlay variants with other
+# words at these addresses stay vanilla.
+[widescreen.cull]
+slti_lower_sites = [
+  "0x8017CDA4", "0x8017CDAC", "0x8017D02C", "0x8017D034", "0x8017D1A0",
+  "0x8017D1A8", "0x8017D42C", "0x8017D434", "0x8017D5F4", "0x8017D5FC",
+]
+slti_sites = ["0x8017CDB4", "0x8017D03C", "0x8017D1B0", "0x8017D43C", "0x8017D604"]
+
 # Online mount gate: digests + track count + optional TOC fingerprint
 # (see docs/NETPLAY.md).
 [netplay]

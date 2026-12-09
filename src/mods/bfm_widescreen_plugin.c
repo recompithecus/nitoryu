@@ -37,6 +37,7 @@ static void bfm_visible_test_entry(CPUState* cpu, uint32_t address) {
     (void)address;
     const int32_t margin = psx_mod_widescreen_x_margin();
     const uint32_t window = cpu->gpr[4];
+    psx_mod_counter_add("bfm.widescreen.visible_test_calls", 1);
     if (margin <= 0 || window == BFM_ALWAYS_VISIBLE) return;
     const int32_t half_x = (int16_t)(window & 0xFFFFu);
     if (half_x <= 0) return;
