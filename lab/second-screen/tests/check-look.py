@@ -270,12 +270,21 @@ def a6():
         dcx, dcy = (p['ox'] + (b['x'] + dx + 19.5) * S) / 4, (p['oy'] + (b['y'] + 19.5) * S) / 4
         hit = [s for s, q in comps if q[0] <= dcx <= q[2] and q[1] <= dcy <= q[3]]
         dials.append((name, hit[0] if hit else 0))
-    second = comps[1][0] if len(comps) > 1 else 0
-    ratio = size / second if second else float('inf')
-    ok = first and all(d < size for _, d in dials) and ratio >= 2.0   # critique r2: >= 2x the next blob
+    # At 6x the digits are wider than the blur, so the clock can stay four blobs (one a digit):
+    # every blob centred inside the clock's box is the clock's. Pass: the largest blob is the
+    # clock's, and the largest clock blob alone is >= 2x the largest blob outside it (critique r2).
+    x0, y0 = (p['ox'] + c['x'] * S) / 4, (p['oy'] + c['y'] * S) / 4
+    x1, y1 = x0 + c['w'] * S / 4, y0 + c['h'] * S / 4
+    inside = lambda q: x0 <= (q[0] + q[2]) / 2 <= x1 and y0 <= (q[1] + q[3]) / 2 <= y1
+    mine = [s for s, q in comps if inside(q)]
+    other = max((s for s, q in comps if not inside(q)), default=0)
+    first = first or inside(bb)
+    ratio = mine[0] / other if mine and other else float('inf')
+    ok = first and all(d < size for _, d in dials) and ratio >= 2.0
     w_px, h_px = (bb[2] - bb[0] + 1) * 4, (bb[3] - bb[1] + 1) * 4
-    result('A6', ok, f'largest blob {w_px}x{h_px} px ({size * 16} px area) is {"the clock" if first else "not the clock"}; '
-           f'next largest {second * 16} px: {ratio:.2f}x (>= 2); ' + ', '.join(f'{n} blob {s * 16} px' for n, s in dials))
+    result('A6', ok, f'largest blob {w_px}x{h_px} px ({size * 16} px area) is {"the clock" if first else "not the clock"} '
+           f'({len(mine)} clock blobs, {sum(mine) * 16} px in all); largest blob outside the clock {other * 16} px: '
+           f'{ratio:.2f}x (>= 2); ' + ', '.join(f'{n} blob {s * 16} px' for n, s in dials))
 
 
 # ---- A7 HUD fidelity (the g1 capture stays outside the lab) ------------------------------------

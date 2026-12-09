@@ -181,7 +181,8 @@ CAPS = {
 # Written to clock-<ink>-<m>.png: one row of cells (6m + 2 square), in BOLD's order.
 BOLD = {
     '0': ['.####.', '##..##', '##..##', '##..##', '##..##', '.####.'],
-    '1': ['..##..', '.###..', '..##..', '..##..', '..##..', '.####.'],   # centred, a full-width foot (critique r2 defect 6)
+    '1': ['..##..', '.###..', '..##..', '..##..', '..##..', '######'],   # centred, a full-width foot (critique r2 defect 6):
+    # no empty lead column, so the clock's first ink sits on the column's edge at every hour, with no shift
     '2': ['.####.', '##..##', '...##.', '..##..', '.##...', '######'],
     '3': ['#####.', '....##', '..###.', '....##', '....##', '#####.'],
     '4': ['...##.', '..###.', '.####.', '##.##.', '######', '...##.'],

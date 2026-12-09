@@ -35,7 +35,7 @@ const K = {
 const ADV = 8, NARROW = 6, CELL_H = 9;
 const GLYPHS = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f·¤';
 const CLOCK = '0123456789:-';  // the clock sheets' order (tools/make-font.py)
-const CLOCK_LEAD = { '1': 1, '-': 1 };  // empty glyph columns before the ink (font.json clock_lead)
+const CLOCK_LEAD = { '-': 1 };  // empty glyph columns before the ink (font.json clock_lead)
 // The last outline column of a glyph in the 8 px face (font.json caps_right; 6 for the rest).
 const RIGHT = ch => (ch >= 'A' && ch <= 'Z' ? ('BCIJ'.includes(ch) ? 7 : 8) : 6);
 // The clock at multiple m: ink m native px a glyph pixel, a 1 px outline; neighbours share
@@ -427,9 +427,10 @@ function drawWindow(p, m, o) {
     }
 }
 
-// The quiet tier (critique r2, defect 3): `Lumina:`, the equipped scroll's glyph-icon and name in
-// ink.pale; the other scrolls by name in ink.quiet, 2 a row per finds column; then the finds
-// (glyph-icon, word, gold count right-aligned to the column's edge). The narrow face throughout.
+// The quiet tier (critique r2, defect 3): `Lumina:`, then the equipped scroll's glyph-icon and name
+// in ink.pale, right-aligned to the column's edge like a count; the other scrolls by name in
+// ink.quiet, 2 a row per finds column; then the finds (glyph-icon, word, gold count right-aligned
+// to the column's edge). The narrow face throughout.
 function drawQuiet(p, m, o) {
     const b = p.quiet, q = p.quietL;
     if (!q.rows) return;
@@ -438,9 +439,9 @@ function drawQuiet(p, m, o) {
         icon(o, 'quiet', `scroll-${k}`, x, yy, 8, 8);
         txt(o, 'quiet', SCROLLS[k], x + 8 + K.ICON_GAP, yy, ink, NARROW);
     };
-    if (m.equipped) {
+    if (m.equipped) {   // the label left, the value (the equipped scroll) right, as the finds rows
         txt(o, 'quiet', 'Lumina:', b.x, y, 'pale', NARROW);
-        named(m.equipped, b.x + runW('Lumina:', NARROW) + K.ICON_GAP, y, 'pale');
+        named(m.equipped, b.x + b.w - 8 - K.ICON_GAP - runW(SCROLLS[m.equipped], NARROW), y, 'pale');
         rest = m.scrolls.slice(1);
         y += K.ROW;
     }
