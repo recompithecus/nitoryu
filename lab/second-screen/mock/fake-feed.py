@@ -43,7 +43,7 @@ def state_at(s):
         st.update(new)
     clock['min'] += rate * (s - since)
     day_shift, minute = divmod(int(clock['min']), 1440)
-    week = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+    week = ['Mon', 'Tue', 'Wed', 'Thu', 'Sky', 'Sat', 'Sun']  # Skyday replaces Friday (manual); the HUD's short form is unknown
     dow = week[(week.index(clock['dow']) + day_shift) % 7]
     st['clock'] = {'day': clock['day'] + day_shift, 'dow': dow, 'min': minute}
     return st

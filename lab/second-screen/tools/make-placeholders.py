@@ -89,6 +89,11 @@ def figure(d):  # a small standing figure on a base
     d.ellipse([5, 2, 10, 7], fill='#f8c8a0'); d.rectangle([5, 1, 10, 2], fill='#303030')
 
 
+def minku(d):  # a small round creature (placeholder, not the game's Minku)
+    d.ellipse([3, 5, 12, 14], fill='#f8a8c8'); d.ellipse([5, 2, 10, 7], fill='#f8a8c8')
+    d.rectangle([6, 4, 6, 4], fill=INK); d.rectangle([9, 4, 9, 4], fill=INK)
+
+
 def bincho(d):  # a crystal shard
     d.polygon([(8, 1), (13, 6), (8, 15), (3, 6)], fill='#60c0f8'); d.polygon([(8, 1), (13, 6), (8, 8)], fill='#d8f8f8')
 
@@ -152,7 +157,7 @@ for name, colour in [('earth', '#988020'), ('water', '#3070f8'), ('fire', '#f050
     icon(f'scroll-{name}', scroll(colour))
 for i in range(3):
     icon(f'bread-{i}', bread(i)); icon(f'milk-{i}', milk(i))
-icon('drans', drans); icon('hand', hand)
+icon('drans', drans); icon('hand', hand); icon('minku', minku)
 for k, g in SKILLS.items():
     icon(k, skill(g))
 print('\n'.join(sorted(p.name for p in OUT.iterdir())))

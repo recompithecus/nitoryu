@@ -11,7 +11,7 @@ const K = {
     HUD_SHARE: 0.42,         // the HUD block may use this share of the height (row form)
     STRIP: 2.6,              // w > STRIP * h: a wide strip, the HUD becomes a left column
     PANEL_COLS: 14,          // a panel's narrowest inner width, in panel characters
-    PANEL_LINES: { time: 3, fusion: 3, bag: 2, found: 3 },  // the fewest content lines each shows
+    PANEL_LINES: { time: 3, fusion: 3, bag: 2, found: 4 },  // the fewest content lines each shows
     HIT: 48,                 // minimum hit area, px
     TAB_HOLD_S: 20,          // a tapped tab holds this long before the newest change takes over
     NIGHT: [18 * 60, 6 * 60],// PLACEHOLDER night span in game minutes; the real one is unknown
@@ -133,7 +133,6 @@ const pad = (n, k) => String(n).padStart(k, ' ');
 const two = n => String(n).padStart(2, '0');
 const isNight = m => m >= K.NIGHT[0] || m < K.NIGHT[1];
 const moodOf = s => (s < 0.45 ? 'awake' : s < 0.8 ? 'drowsy' : 'asleep');
-const STAGES = ['Fresh', 'Stale', 'Spoiled'];  // PLACEHOLDER stage names
 const SCROLLS = { earth: 'Earth', water: 'Water', fire: 'Fire', wind: 'Wind', sky: 'Sky' };
 
 // Game time until the next stage: '4h05' (short) or '4h05 left'.
@@ -163,10 +162,12 @@ function model(s) {
         active: active ? { name: active.name, icon: `img:art/${active.icon}.png` } : { name: 'None yet', icon: '' },
         learned: (f.learned ?? []).map(x => ({ name: x.name, icon: `img:art/${x.icon}.png`, sel: x.id === f.active })),
         bag: (s.bag ?? []).map(b => ({
-            name: b.name, icon: `img:art/${b.id}-${b.stage}.png`, stage: STAGES[b.stage] ?? '?',
-            short: leftText(b.next_min), left: b.next_min == null ? '' : `${leftText(b.next_min)} left`, bad: b.stage >= 2,
+            // The game shows a stage only by renaming the item (Milk, Sour Milk, Yogurt), so the
+            // feed's name is the stage; the time to the next one is the companion's own addition.
+            name: b.name, icon: `img:art/${b.id}-${b.stage}.png`,
+            short: leftText(b.next_min), left: b.next_min == null ? '' : `${leftText(b.next_min)} left`,
         })),
-        bincho: s.bincho ?? 0, figures: s.figures ?? 0,
+        bincho: s.bincho ?? 0, minku: s.minku ?? 0, figures: s.figures ?? 0,
         scrolls: (s.scrolls ?? []).map(k => ({ name: SCROLLS[k] ?? k, icon: `img:art/scroll-${k}.png` })),
     };
 }
@@ -176,8 +177,8 @@ function panelKeys(m) {
     return {
         time: `${m.night}|${m.dayLine}|${m.sleep >= 0.8}`,
         fusion: JSON.stringify([m.active.name, m.learned.length]),
-        bag: JSON.stringify(m.bag.map(b => b.stage)),
-        found: `${m.bincho}|${m.figures}|${m.scrolls.length}`,
+        bag: JSON.stringify(m.bag.map(b => b.name)),
+        found: `${m.bincho}|${m.minku}|${m.figures}|${m.scrolls.length}`,
     };
 }
 
@@ -272,7 +273,8 @@ function tick(state, env) {
         sleep: m.sleep,
         learned: m.learned,
         hand: 'img:art/hand.png',
-        bag: m.bag, bincho: `×${m.bincho}`, figures: `×${m.figures}`, scrolls: m.scrolls,
+        bag: m.bag, bincho: `×${m.bincho}`, minku: `×${m.minku}`, figures: `×${m.figures}`, scrolls: m.scrolls,
+        'minku-icon': 'img:art/minku.png',
         'bincho-icon': 'img:art/bincho.png', 'figure-icon': 'img:art/figure.png',
     };
     out.busy = ORDER.some(k => glint(k) > 0) || out['hp-trail'] - hpF > 1e-4

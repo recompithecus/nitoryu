@@ -1,5 +1,5 @@
 {
-  "_note": "A scripted fake session for the mock-up. Every value is invented; item and skill names are placeholders from memory, unchecked against the game. 'at' is seconds from the feed start; each step merges into the state; 'clock_rate' is game minutes per real second until the next step that sets it.",
+  "_note": "A scripted fake session for the mock-up. Every value is invented. Names follow the research brief (2026-12-09): skills from the list of 27, food renamed by stage, Minkus apart from Action Figures. 'at' is seconds from the feed start; each step merges into the state; 'clock_rate' is game minutes per real second until the next step that sets it.",
   "loop": 48,
   "start": {
     "valid": false, "scene": "standby",
@@ -7,23 +7,23 @@
     "hp": [150, 150], "bp": [150, 150], "sleep": 0.18, "drans": 1000,
     "fusion": {"active": null, "learned": []},
     "bag": [{"id": "bread", "name": "Bread", "stage": 0, "next_min": 300}],
-    "bincho": 0, "scrolls": [], "figures": 0
+    "bincho": 0, "minku": 0, "scrolls": [], "figures": 0
   },
   "steps": [
     {"at": 1.0, "label": "field: Day 1 morning", "set": {"valid": true, "scene": "field", "clock_rate": 6}},
     {"at": 4.0, "label": "hit by an enemy", "set": {"hp": [125, 150]}},
-    {"at": 6.5, "label": "assimilate a first skill", "set": {"fusion": {"active": "scan", "learned": [{"id": "scan", "name": "Scan", "icon": "skill-a"}]}}},
+    {"at": 6.5, "label": "assimilate a first skill", "set": {"fusion": {"active": "mint", "learned": [{"id": "mint", "name": "Mint", "icon": "skill-a"}]}}},
     {"at": 8.0, "label": "use it: BP drains", "set": {"bp": [110, 150]}},
     {"at": 10.0, "label": "find a Bincho field", "set": {"bincho": 1, "drans": 1150}},
-    {"at": 12.0, "label": "second skill, now active", "set": {"fusion": {"active": "shrink", "learned": [{"id": "scan", "name": "Scan", "icon": "skill-a"}, {"id": "shrink", "name": "Shrink", "icon": "skill-b"}]}}},
+    {"at": 12.0, "label": "second skill, now active", "set": {"fusion": {"active": "shrink", "learned": [{"id": "mint", "name": "Mint", "icon": "skill-a"}, {"id": "shrink", "name": "Shrink", "icon": "skill-b"}]}}},
     {"at": 14.0, "label": "afternoon passes quickly", "set": {"clock_rate": 90, "sleep": 0.55}},
-    {"at": 17.0, "label": "bread goes stale", "set": {"bag": [{"id": "bread", "name": "Bread", "stage": 1, "next_min": 240}, {"id": "milk", "name": "Milk", "stage": 0, "next_min": 360}]}},
+    {"at": 17.0, "label": "bread goes stale", "set": {"bag": [{"id": "bread", "name": "Ol' Bread", "stage": 1, "next_min": 240}, {"id": "milk", "name": "Milk", "stage": 0, "next_min": 360}]}},
     {"at": 19.0, "label": "dusk: night begins", "set": {"clock_rate": 40, "sleep": 0.82, "hp": [98, 150]}},
-    {"at": 22.0, "label": "a figure and a scroll", "set": {"figures": 1, "scrolls": ["earth"]}},
+    {"at": 22.0, "label": "a figure and a scroll", "set": {"minku": 1, "figures": 1, "scrolls": ["earth"]}},
     {"at": 25.0, "label": "Musashi sleeps at the inn", "set": {"scene": "standby", "clock_rate": 0}},
     {"at": 28.0, "label": "Day 2 morning, rested", "set": {"scene": "field", "clock": {"day": 2, "dow": "Tue", "min": 420}, "clock_rate": 6, "sleep": 0.05, "hp": [150, 150], "bp": [150, 150], "drans": 1090}},
-    {"at": 31.0, "label": "third skill", "set": {"fusion": {"active": "fire", "learned": [{"id": "scan", "name": "Scan", "icon": "skill-a"}, {"id": "shrink", "name": "Shrink", "icon": "skill-b"}, {"id": "fire", "name": "Fire", "icon": "skill-c"}]}}},
-    {"at": 34.0, "label": "bread spoils", "set": {"bag": [{"id": "bread", "name": "Bread", "stage": 2, "next_min": null}, {"id": "milk", "name": "Milk", "stage": 1, "next_min": 200}]}},
+    {"at": 31.0, "label": "third skill", "set": {"fusion": {"active": "sleepy", "learned": [{"id": "mint", "name": "Mint", "icon": "skill-a"}, {"id": "shrink", "name": "Shrink", "icon": "skill-b"}, {"id": "sleepy", "name": "Sleepy", "icon": "skill-c"}]}}},
+    {"at": 34.0, "label": "bread spoils", "set": {"bag": [{"id": "bread", "name": "Rot Bread", "stage": 2, "next_min": null}, {"id": "milk", "name": "Sour Milk", "stage": 1, "next_min": 200}]}},
     {"at": 37.0, "label": "heavy hit: HP low", "set": {"hp": [30, 150], "bp": [60, 150]}},
     {"at": 40.0, "label": "second Bincho field", "set": {"bincho": 2, "drans": 1240}},
     {"at": 44.0, "label": "loading: standby", "set": {"scene": "standby", "clock_rate": 0}},

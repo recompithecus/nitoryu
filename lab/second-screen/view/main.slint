@@ -7,7 +7,7 @@ struct Box { x: length, y: length, w: length, h: length }
 struct Panel { kind: string, title: string, glint: float, show: bool, x: length, y: length, w: length, h: length }
 struct Tab { kind: string, label: string, sel: bool, glint: float, x: length, y: length, w: length, h: length }
 struct Skill { name: string, icon: image, sel: bool }
-struct Food { name: string, icon: image, stage: string, left: string, short: string, bad: bool }
+struct Food { name: string, icon: image, left: string, short: string }
 struct Scroll { name: string, icon: image }
 
 global Ink {
@@ -29,7 +29,6 @@ global Ink {
     out property <color> day: #6098f8;
     out property <color> night: #000000;
     out property <color> sleep: #b8b8e0;
-    out property <color> spoiled: #f88800;
 }
 
 component GText inherits Text {
@@ -138,8 +137,7 @@ component BagBody inherits Rectangle {
     in property <length> pf;
     in property <[Food]> bag;
     property <length> ln: 2 * pf;
-    property <bool> wide: root.width >= 24 * pf;
-    property <length> right-w: (root.width >= 20 * root.pf ? 10 : 7) * root.pf;
+    property <length> right-w: (root.width >= 22 * root.pf ? 10 : 6) * root.pf;
     property <int> rows: max(1, Math.floor(root.height / root.ln));
     property <bool> over: root.bag.length > root.rows;
     clip: true;
@@ -152,33 +150,37 @@ component BagBody inherits Rectangle {
         visible: !root.over || i < root.rows - 1;
         y: i * root.ln; height: root.ln;
         Pix { x: 0; y: (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: f.icon; }
-        GText { x: 2 * root.pf; width: parent.width - self.x - root.right-w - (root.wide ? 7 * root.pf : root.pf); height: root.ln; size: root.pf; text: f.name; color: Ink.pale; }
-        if root.wide && !f.bad: GText { x: parent.width - root.right-w - 7 * root.pf; height: root.ln; size: root.pf; text: f.stage; color: Ink.pale; }
+        GText { x: 2 * root.pf; width: parent.width - self.x - root.right-w - root.pf; height: root.ln; size: root.pf; text: f.name; color: Ink.pale; }
         GText { x: parent.width - self.width; width: root.right-w; height: root.ln; size: root.pf; horizontal-alignment: right;
-            text: f.bad ? "Spoiled" : root.width >= 20 * root.pf ? f.left : f.short; color: f.bad ? Ink.spoiled : Ink.gold; }
+            text: root.width >= 22 * root.pf ? f.left : f.short; color: Ink.gold; }
     }
 }
 
 component FoundBody inherits Rectangle {
     in property <length> pf;
     in property <string> bincho;
+    in property <string> minku;
     in property <string> figures;
     in property <image> bincho-icon;
+    in property <image> minku-icon;
     in property <image> figure-icon;
     in property <[Scroll]> scrolls;
     property <length> ln: 2 * pf;
+    Pix { x: 0; y: root.ln + (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: root.minku-icon; }
+    GText { x: 2 * root.pf; y: root.ln; height: root.ln; size: root.pf; text: "Minku"; color: Ink.pale; }
+    GText { x: root.width - 4 * root.pf; y: root.ln; width: 4 * root.pf; height: root.ln; size: root.pf; text: root.minku; color: Ink.gold; horizontal-alignment: right; }
     Pix { x: 0; y: (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: root.bincho-icon; }
     GText { x: 2 * root.pf; y: 0; height: root.ln; size: root.pf; text: "Bincho"; color: Ink.pale; }
     GText { x: root.width - 4 * root.pf; y: 0; width: 4 * root.pf; height: root.ln; size: root.pf; text: root.bincho; color: Ink.gold; horizontal-alignment: right; }
-    Pix { x: 0; y: root.ln + (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: root.figure-icon; }
-    GText { x: 2 * root.pf; y: root.ln; height: root.ln; size: root.pf; text: "Figures"; color: Ink.pale; }
-    GText { x: root.width - 4 * root.pf; y: root.ln; width: 4 * root.pf; height: root.ln; size: root.pf; text: root.figures; color: Ink.gold; horizontal-alignment: right; }
-    GText { x: 0; y: 2 * root.ln; height: root.ln; size: root.pf; text: root.scrolls.length == 0 ? "Scrolls  none" : "Scrolls"; color: Ink.pale; }
+    Pix { x: 0; y: 2 * root.ln + (root.ln - self.height) / 2; width: 1.5 * root.pf; height: self.width; source: root.figure-icon; }
+    GText { x: 2 * root.pf; y: 2 * root.ln; height: root.ln; size: root.pf; text: "Figures"; color: Ink.pale; }
+    GText { x: root.width - 4 * root.pf; y: 2 * root.ln; width: 4 * root.pf; height: root.ln; size: root.pf; text: root.figures; color: Ink.gold; horizontal-alignment: right; }
+    GText { x: 0; y: 3 * root.ln; height: root.ln; size: root.pf; text: root.scrolls.length == 0 ? "Scrolls  none" : "Scrolls"; color: Ink.pale; }
     // The found scrolls' icons: beside the label when they fit, else on the next line.
     property <bool> scroll-wrap: root.width < (8 + 2 * root.scrolls.length) * root.pf;
     for s[i] in root.scrolls: Pix {
         x: root.scroll-wrap ? 2 * root.pf + i * 2 * root.pf : root.width - (root.scrolls.length - i) * 2 * root.pf;
-        y: (root.scroll-wrap ? 3 : 2) * root.ln + (root.ln - self.height) / 2;
+        y: (root.scroll-wrap ? 4 : 3) * root.ln + (root.ln - self.height) / 2;
         width: 1.5 * root.pf; height: self.width; source: s.icon;
     }
 }
@@ -226,6 +228,8 @@ export component Main inherits Window {
     in property <image> hand;
     in property <[Food]> bag;
     in property <string> bincho;
+    in property <string> minku;
+    in property <image> minku-icon;
     in property <string> figures;
     in property <[Scroll]> scrolls;
     in property <image> bincho-icon;
@@ -288,7 +292,8 @@ export component Main inherits Window {
             }
             if p.kind == "found": FoundBody {
                 x: parent.inset; y: parent.top; width: parent.width - 2 * parent.inset; height: parent.height - parent.top - parent.inset / 2;
-                pf: root.pf; bincho: root.bincho; figures: root.figures; bincho-icon: root.bincho-icon;
+                pf: root.pf; bincho: root.bincho; minku: root.minku; minku-icon: root.minku-icon;
+                figures: root.figures; bincho-icon: root.bincho-icon;
                 figure-icon: root.figure-icon; scrolls: root.scrolls;
             }
         }
