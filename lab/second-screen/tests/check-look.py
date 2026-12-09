@@ -1,6 +1,8 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -i python3 -p python3 python3Packages.pillow python3Packages.numpy nodejs ffmpeg
-"""The acceptance bar A1-A15 of UI-DIRECTION.md §13, run on aka against the renders.
+"""The acceptance bar of UI-DIRECTION.md §13, as changed by UI-CRITIQUE.md "Round 2 (direction
+review)": A1-A14 and A16-A19 run on aka against the renders; A15 and A20 are the direction's own
+review and show as "pending direction review", never "pass".
 
 Usage (from zao): tools/aka.sh tests/check-look.py [A1 A2 ...]
 Reads out/stills/*.png (tests/capture.py stills) and out/take/take-1240x1080.mp4 (capture.py
@@ -35,9 +37,11 @@ def load(name, path):
 capture = load('capture', LAB / 'tests/capture.py')
 motion = load('look_motion', LAB / 'tests/look_motion.py')
 STATES = json.loads(sp.run([sys.executable, str(LAB / 'tests/states.py')], capture_output=True, text=True, check=True).stdout)
+SESSION = json.loads(sp.run([sys.executable, str(LAB / 'tests/states.py'), '--session'], capture_output=True, text=True, check=True).stdout)
 SIZES = sorted({(c[0], c[1]) for c in capture.CASES.values()})
-INFO = json.loads(sp.run(['node', str(LAB / 'tests/look-info.js')], input=json.dumps({'sizes': SIZES, 'states': STATES}),
+INFO = json.loads(sp.run(['node', str(LAB / 'tests/look-info.js')], input=json.dumps({'sizes': SIZES, 'states': STATES, 'session': SESSION}),
                          capture_output=True, text=True, check=True).stdout)
+MAIN = {'thor': (1240, 1080), 'beside': (480, 1080), 'strip': (1320, 260)}
 FONT = json.loads((ART / 'font.json').read_text())
 SECTION5 = {'thor': (1240, 1080), 'beside': (480, 1080), 'strip': (1320, 260), 'half': (620, 540),
             'portrait': (1080, 1240), 'phone': (412, 915), 'small': (400, 300)}
@@ -48,12 +52,26 @@ results = []
 
 
 def result(cid, ok, detail):
-    results.append((cid, 'pass' if ok else 'FAIL', detail))
-    print(f'{cid} {"pass" if ok else "FAIL"}: {detail}', flush=True)
+    status = ok if isinstance(ok, str) else 'pass' if ok else 'FAIL'
+    results.append((cid, status, detail))
+    print(f'{cid} {status}: {detail}', flush=True)
 
 
 def plan_of(w, h):
+    """The plan for the reference content: S, the canvas and the HUD (the same for every state)."""
     return INFO['plans'][f'{w}x{h}']
+
+
+def state_of(still_name):
+    """The feed state a still shows (tests/capture.py CASES), or None (black)."""
+    kind = still_name.rsplit('-', 1)[0]
+    return {'error': 'ideal', 'waiting': None, 'blank': None}.get(kind, kind)
+
+
+def vplan(still_name, w, h):
+    """The plan of the still's own state: the tiers follow the content."""
+    st = state_of(still_name)
+    return INFO['views'][f'{st}@{w}x{h}']['plan'] if st else plan_of(w, h)
 
 
 def still(name):
@@ -149,13 +167,13 @@ def a3():
 
 
 # ---- A4 no empty boxes -----------------------------------------------------------------------
-def window_rows(nat, win):
+def window_rows(nat, win, titled=True):
     """The longest run of window body rows that hold no content (native rows)."""
     x0, y0 = win['x'], win['y']
     hgt = 0
     while y0 + hgt < nat.shape[0] and tuple(nat[y0 + hgt, x0]) == rgb('#f8f8f8'):
         hgt += 1
-    body = nat[y0 + 15:y0 + hgt - 2, x0 + 2:x0 + win['w'] - 2]
+    body = nat[y0 + (15 if titled else 2):y0 + hgt - 2, x0 + 2:x0 + win['w'] - 2]
     empty = [bool(np.all(row == row[0])) for row in body]
     longest = cur = 0
     for e in empty:
@@ -169,11 +187,11 @@ def a4():
     for name, w, h, arr in renders():
         if not any(name.startswith(k) for k in ('ideal', 'empty', 'one', 'full', 'tired70', 'noclock', 'nobag', 'newday')):
             continue
-        p = plan_of(w, h)
+        p = vplan(name, w, h)
         _, nat = native(arr, p)
-        hgt, longest = window_rows(nat, p['window'])
+        hgt, longest = window_rows(nat, p['window'], p['form'] != 'pages')
         n += 1
-        if hgt < 60 or longest > 6:
+        if hgt != p['window']['h'] or longest > 6:
             ok = False
             out.append(f'{name} h {hgt} empty run {longest}')
     result('A4', ok and n > 0, f'{n} windows, longest empty run <= 6 native rows' if ok else '; '.join(out))
@@ -191,19 +209,22 @@ def cap_height(nat, b, inks):
 
 
 def a5():
+    """Clock cap height over the other text's: >= 5x on the Thor, >= 4x at 480 and on the strip
+    (critique r2); the other sizes keep the old >= 2x."""
     out, ok = [], True
     for k, (w, h) in SECTION5.items():
         arr = still(f'ideal-{k}')
         if arr is None:
+            ok &= k not in MAIN
             continue
-        p = plan_of(w, h)
+        p = vplan(f'ideal-{k}', w, h)
         _, nat = native(arr, p)
         clock = cap_height(nat, p['day']['clock'], ['pale'])
         hp = cap_height(nat, {'x': p['hudL']['x'] + 42, 'y': p['hudL']['y'] + 12, 'w': 16, 'h': 7}, ['pale'])
         ratio = clock / hp if hp else 0
-        need = 2.5 if k == 'thor' else 2.0
+        need = {'thor': 5.0, 'beside': 4.0, 'strip': 4.0}.get(k, 2.0)
         ok &= ratio >= need
-        out.append(f'{k} {clock}/{hp} = {ratio:.1f}x')
+        out.append(f'{k} {clock}/{hp} = {ratio:.1f}x (>= {need:g})')
     result('A5', ok, ', '.join(out))
 
 
@@ -238,7 +259,7 @@ def a6():
     small = np.asarray(lum.resize((lum.width // 4, lum.height // 4), Image.BOX)).astype(float)
     m = small >= small.max() / 2
     comps = components(m)
-    p = plan_of(1240, 1080)
+    p = vplan('ideal-thor', 1240, 1080)
     S = p['S']
     c = p['day']['clock']
     cx, cy = (p['ox'] + (c['x'] + c['w'] / 2) * S) / 4, (p['oy'] + (c['y'] + c['h'] / 2) * S) / 4
@@ -249,10 +270,12 @@ def a6():
         dcx, dcy = (p['ox'] + (b['x'] + dx + 19.5) * S) / 4, (p['oy'] + (b['y'] + 19.5) * S) / 4
         hit = [s for s, q in comps if q[0] <= dcx <= q[2] and q[1] <= dcy <= q[3]]
         dials.append((name, hit[0] if hit else 0))
-    ok = first and all(d < size for _, d in dials)
+    second = comps[1][0] if len(comps) > 1 else 0
+    ratio = size / second if second else float('inf')
+    ok = first and all(d < size for _, d in dials) and ratio >= 2.0   # critique r2: >= 2x the next blob
     w_px, h_px = (bb[2] - bb[0] + 1) * 4, (bb[3] - bb[1] + 1) * 4
     result('A6', ok, f'largest blob {w_px}x{h_px} px ({size * 16} px area) is {"the clock" if first else "not the clock"}; '
-           + ', '.join(f'{n} blob {s * 16} px' for n, s in dials))
+           f'next largest {second * 16} px: {ratio:.2f}x (>= 2); ' + ', '.join(f'{n} blob {s * 16} px' for n, s in dials))
 
 
 # ---- A7 HUD fidelity (the g1 capture stays outside the lab) ------------------------------------
@@ -368,8 +391,7 @@ def a9():
         name = key.split('@')[0]
         st, m = STATES[name], v['model']
         fixed = {m['skill'][:7] + '...'}
-        if m.get('soon'):
-            fixed |= {s for s in v['strings'] if s.endswith('...') and m['soon']['name'].startswith(s[:-3])}
+        fixed |= {s for s in v['strings'] if s.endswith('...') and any(f['name'].startswith(s[:-3]) for f in m['perish'])}
         cuts = [s for s in v['strings'] if '...' in s and s not in fixed]
         bag = st.get('bag') or []
         found = (st.get('scrolls') or {}).get('found', [])
@@ -400,8 +422,11 @@ def a10():
 
 # ---- A11 text budget -------------------------------------------------------------------------
 def a11():
+    """Words at rest in ideal-thor: <= 28 (critique r2: the old 23, plus Lumina:, Water and Fire,
+    plus the second caption row's food and its time)."""
     words = ' '.join(INFO['views']['ideal@1240x1080']['strings']).split()
-    result('A11', len(words) <= 23, f'{len(words)} words at rest: {" ".join(words)}')
+    listed = ', '.join(f'{i + 1} `{w}`' for i, w in enumerate(words))
+    result('A11', len(words) <= 28, f'{len(words)} words at rest (<= 28): {listed}')
 
 
 # ---- A13 art ---------------------------------------------------------------------------------
@@ -477,19 +502,209 @@ def a14():
            if not bad else '; '.join(bad[:6]))
 
 
-# ---- A15 taste pass --------------------------------------------------------------------------
+# ---- A16 density (critique r2) ----------------------------------------------------------------
+def content_rows(nat):
+    """Rows holding any pixel other than the ground (true black)."""
+    return np.any(np.any(nat != 0, axis=2), axis=1)
+
+
+def a16():
+    """ideal and full at the three target sizes: empty rows <= 33 % of the canvas height; no empty
+    run longer than the clock's native height; the last content row within 12 of the bottom edge
+    (at most 12 empty rows under it)."""
+    out, ok = [], True
+    for k, (w, h) in MAIN.items():
+        for st in ('ideal', 'full'):
+            name = f'{st}-{k}'
+            arr = still(name)
+            if arr is None:
+                ok = False
+                out.append(f'{name} missing')
+                continue
+            p = vplan(name, w, h)
+            _, nat = native(arr, p)
+            filled = content_rows(nat)
+            empty = ~filled
+            longest = max((n for _, n in motion.runs(empty)), default=0)
+            below = len(filled) - 1 - int(np.nonzero(filled)[0].max())
+            share, ch = empty.mean(), p['day']['clock']['h']
+            good = share <= 0.33 and longest <= ch and below <= 12
+            ok &= good
+            out.append(f'{name} {int(empty.sum())}/{p["H"]} empty ({share:.1%}), longest run {longest} (<= {ch}), '
+                       f'{below} under the last row{"" if good else " !"}')
+    result('A16', ok, '; '.join(out))
+
+
+# ---- A17 empty columns inside a tier (critique r2) --------------------------------------------
+def bands(p):
+    """The text rows of the day tier and the lower tiers, as (name, y0, y1, x0, x1, exempt cols).
+    A row is a line of blocks side by side: the clock line (with an inline tiredness), the
+    tiredness row (own row), the ruler with its hour labels, and the bottom tier (the window and
+    the quiet tier; the gap between them is exempt)."""
+    d, x0, x1 = p['day'], p['col']['x'], p['col']['right'] - 1
+    c, t, r, lb = d['clock'], d['tired'], d['ruler'], d['labels']
+    out = [('clock line', c['y'], c['y'] + c['h'] - 1, x0, x1, None)]
+    if not p['inline']:
+        out.append(('tiredness row', t['y'], t['y'] + 7, x0, x1, None))
+    out.append(('ruler and labels', r['y'], lb['y'] + 7, x0, x1, None))
+    win, q = p['window'], p['quiet']
+    if p['form'] == 'row':
+        y1 = max(win['y'] + win['h'], q['y'] + q['h']) - 1
+        out.append(('bottom tier', win['y'], y1, x0, x1, (win['x'] + win['w'], q['x'] - 1)))
+    elif p['form'] == 'stack':
+        out.append(('window', win['y'], win['y'] + win['h'] - 1, x0, x1, None))
+        if p['quietL']['rows']:
+            out.append(('quiet tier', q['y'], q['y'] + q['h'] - 1, x0, x1, None))
+    elif p['form'] == 'strip' and p['quietL']['rows']:
+        out.append(('quiet tier', q['y'], q['y'] + q['h'] - 1, x0, x1, None))
+    return out
+
+
+def a17():
+    """Inside the content column, along each text row of the day tier and the bottom tier: the
+    longest run of empty columns <= 48 native on the Thor, scaled by the canvas width elsewhere."""
+    out, ok = [], True
+    for k, (w, h) in MAIN.items():
+        for st in ('ideal', 'full'):
+            name = f'{st}-{k}'
+            arr = still(name)
+            if arr is None:
+                ok = False
+                out.append(f'{name} missing')
+                continue
+            p = vplan(name, w, h)
+            _, nat = native(arr, p)
+            limit = 48 * p['W'] // 310
+            worst = (0, '')
+            for label, y0, y1, x0, x1, ex in bands(p):
+                cols = np.any(np.any(nat[y0:y1 + 1, x0:x1 + 1] != 0, axis=2), axis=0)
+                if ex:
+                    cols[ex[0] - x0:ex[1] - x0 + 1] = True
+                longest = max((n for _, n in motion.runs(~cols)), default=0)
+                worst = max(worst, (longest, label))
+            good = worst[0] <= limit
+            ok &= good
+            out.append(f'{name} {worst[0]} ({worst[1]}; <= {limit}){"" if good else " !"}')
+    result('A17', ok, '; '.join(out))
+
+
+# ---- A18 shared column (critique r2) ----------------------------------------------------------
+def a18():
+    """The left and right edges of every tier's outer box, measured on the pixels (the clock at its
+    first ink column, its outline included): left edges only {the dial, the column, the quiet
+    tier}; right edges only {the column's end, the portrait dial's end}. 0 px tolerance."""
+    out, ok = [], True
+    for k, (w, h) in MAIN.items():
+        for st in ('ideal', 'full'):
+            name = f'{st}-{k}'
+            arr = still(name)
+            if arr is None:
+                ok = False
+                out.append(f'{name} missing')
+                continue
+            p = vplan(name, w, h)
+            _, nat = native(arr, p)
+            d, x0, x1 = p['day'], p['col']['x'], p['col']['right'] - 1
+            dial_l, port_r = p['hudL']['x'], p['hudR']['x'] + p['hudR']['w'] - 1
+            left_ok, right_ok = {dial_l, x0, p['quiet']['x']}, {x1, port_r}
+            tiers = []   # (name, y0, y1, cx0, cx1, check left, check right)
+            day_y1 = d['labels']['y'] + 7
+            if p['form'] == 'strip':
+                # side by side: the day column holds the clock, ruler and quiet tier; the window
+                # and the HUD clusters are their own columns (their edges are their own boxes).
+                win = p['window']
+                left_ok |= {win['x']}
+                right_ok |= {win['x'] + win['w'] - 1}
+                tiers += [('HUD left', 0, p['H'] - 1, 0, p['hudL']['x'] + p['hudL']['w'] - 1, True, False),
+                          ('day column', 0, p['H'] - 1, x0 - 4, x1 + 4, True, True),
+                          ('window', 0, p['H'] - 1, win['x'], win['x'] + win['w'] - 1, True, True),
+                          ('HUD right', 0, p['H'] - 1, p['hudR']['x'], p['W'] - 1, False, True)]
+            else:
+                if p['form'] == 'row':
+                    tiers.append(('HUD band', p['hudL']['y'], p['hudL']['y'] + p['hudL']['h'] - 1, 0, p['W'] - 1, True, True))
+                else:
+                    tiers += [('HUD left', p['hudL']['y'], p['hudL']['y'] + 39, 0, p['W'] - 1, True, False),
+                              ('HUD right', p['hudR']['y'], p['hudR']['y'] + 39, 0, p['W'] - 1, False, True)]
+                tiers.append(('day tier', d['box']['y'], day_y1, 0, p['W'] - 1, True, True))
+                win, q = p['window'], p['quiet']
+                bottom = max(win['y'] + win['h'], q['y'] + q['h']) - 1
+                if p['form'] == 'row':
+                    tiers.append(('bottom tier', win['y'], bottom, 0, p['W'] - 1, True, True))
+                else:
+                    tiers.append(('window', win['y'], win['y'] + win['h'] - 1, 0, p['W'] - 1, True, True))
+                    if p['quietL']['rows']:
+                        tiers.append(('quiet tier', q['y'], q['y'] + q['h'] - 1, 0, p['W'] - 1, True, True))
+            bad = []
+            for label, y0, y1, cx0, cx1, cl, cr in tiers:
+                region = nat[y0:y1 + 1, max(0, cx0):cx1 + 1]
+                xs = np.nonzero(np.any(np.any(region != 0, axis=2), axis=0))[0]
+                if not len(xs):
+                    continue
+                lx, rx = int(xs.min()) + max(0, cx0), int(xs.max()) + max(0, cx0)
+                if (cl and lx not in left_ok) or (cr and rx not in right_ok):
+                    bad.append(f'{label} {lx}..{rx}')
+            ok &= not bad
+            out.append(f'{name} left {sorted(left_ok)}, right {sorted(right_ok)}: '
+                       + (f'{len(tiers)} tiers on them' if not bad else 'off: ' + ', '.join(bad)))
+    result('A18', ok, '; '.join(out))
+
+
+# ---- A19 a mark explains itself (critique r2) -------------------------------------------------
+def a19():
+    """Walk the draw list: every icon, bar, gauge and glyph-icon shares its row (the 14 px band
+    round its centre) and its block with a text run that names it or gives its value. The exempt
+    list is closed: the HUD dials, the HUD bars, the now marker and item icons in wells."""
+    closed = {'the HUD dial', 'the HUD bar', 'named by the clock', 'an item in its well'}
+    bad, n, ex, views = [], 0, 0, 0
+    for key, v in INFO['views'].items():
+        views += 1
+        for mk in v['marks']:
+            if mk['exempt']:
+                ex += 1
+                if mk['exempt'] not in closed:
+                    bad.append(f'{key}: {mk["kind"]} exempt as "{mk["exempt"]}"')
+                continue
+            n += 1
+            cy = mk['y'] + mk['h'] / 2
+            named = [r['s'] for r in v['runs'] if r['block'] == mk['block'] and r['page'] == mk['page']
+                     and r['y'] < cy + 7 and r['y'] + r['h'] > cy - 7]
+            if not named:
+                bad.append(f'{key}: {mk["kind"]} at {mk["x"]},{mk["y"]}')
+    ideal = INFO['views']['ideal@1240x1080']
+    pairs = []
+    for mk in ideal['marks']:
+        if mk['exempt']:
+            continue
+        cy = mk['y'] + mk['h'] / 2
+        words = [r['s'] for r in ideal['runs'] if r['block'] == mk['block'] and r['y'] < cy + 7 and r['y'] + r['h'] > cy - 7]
+        pairs.append(f'{mk["kind"]}: {" ".join(words)}')
+    result('A19', not bad, f'{n} marks in {views} state x size views, {len(bad)} unexplained, {ex} on the closed exempt list; '
+           f'ideal-thor: {"; ".join(pairs)}' + ('' if not bad else ' | ' + '; '.join(bad[:6])))
+
+
+# ---- A15, A20: the direction's review --------------------------------------------------------
+PENDING = 'pending direction review'
+
+
 def a15():
-    text = (LAB / 'docs/UI-CRITIQUE.md').read_text()
-    m = re.search(r'^## Round 2.*?$(.*?)(?=^## |\Z)', text, re.M | re.S)
-    ok = bool(m and re.search(r'\*\*Verdict', m.group(1)))
-    result('A15', ok, 'round 2 verdict written in docs/UI-CRITIQUE.md' if ok else 'no round 2 verdict in docs/UI-CRITIQUE.md')
+    result('A15', PENDING, 'the taste pass is the direction\'s to write (critique r2); a builder\'s self-review is a note, not a pass')
+
+
+def a20():
+    result('A20', PENDING, 'the direction\'s A15 review shows one crop per stress case at each target size; '
+           'the renders are in out/stills/ (the stress set of §11 at 1240x1080, 480x1080 and 1320x260)')
+
+
+def a12():
+    timeline = [(at, p) for at, p in INFO['session']]
+    result('A12', *motion.check(OUT / 'take/take-1240x1080.mp4', timeline, INFO['views']['newday@1240x1080']['plan']))
 
 
 def main():
-    want = {a for a in sys.argv[1:] if a} or {f'A{i}' for i in range(1, 16)}   # aka.sh passes '' with no args
+    want = {a for a in sys.argv[1:] if a} or {f'A{i}' for i in range(1, 21)}   # aka.sh passes '' with no args
     checks = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'A6': a6, 'A7': a7, 'A8': a8, 'A9': a9,
-              'A10': a10, 'A11': a11, 'A12': lambda: result('A12', *motion.check(OUT / 'take/take-1240x1080.mp4', plan_of(1240, 1080))),
-              'A13': a13, 'A14': a14, 'A15': a15}
+              'A10': a10, 'A11': a11, 'A12': a12, 'A13': a13, 'A14': a14, 'A15': a15,
+              'A16': a16, 'A17': a17, 'A18': a18, 'A19': a19, 'A20': a20}
     for k, f in checks.items():
         if k in want:
             try:
@@ -499,7 +714,7 @@ def main():
     LOOK.mkdir(parents=True, exist_ok=True)
     rows = ['| Check | Result | Detail |', '|---|---|---|'] + [f'| {c} | {r} | {d} |' for c, r, d in results]
     (LOOK / 'report.md').write_text('\n'.join(rows) + '\n')
-    sys.exit(0 if results and all(r == 'pass' for _, r, _ in results) else 1)
+    sys.exit(0 if results and all(r in ('pass', PENDING) for _, r, _ in results) else 1)
 
 
 if __name__ == '__main__':

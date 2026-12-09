@@ -1,16 +1,18 @@
 // What tests/check-look.py needs from view/logic.js, as JSON on stdout.
-// Input on stdin: {"sizes": [[w, h], ...], "states": {name: state}}.
-// Output: {"plans": {"WxH": plan}, "palette": [...], "views": {"name@WxH": {strings, counts, cuts}},
-//          "hud": {"WxH": glyph runs of the HUD band (x positions per string)}}.
-const { plan, inspect, palette } = require('../view/logic.js');
+// Input on stdin: {"sizes": [[w, h], ...], "states": {name: state}, "session": [[seconds, state], ...]}.
+// Output: {"plans": {"WxH": plan for the reference content}, "palette": [...],
+//          "views": {"name@WxH": {strings, model, plan, items, scrolls, finds, glyphs, runs, marks}},
+//          "session": [[seconds, plan at 1240x1080], ...]}.
+// The layout follows the content (UI-CRITIQUE.md round 2, defect 1), so each view carries its plan.
+const { plan, inspect, palette, model, content } = require('../view/logic.js');
 
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-const out = { plans: {}, palette: palette(), views: {} };
+const out = { plans: {}, palette: palette(), views: {}, session: [] };
 for (const [w, h] of input.sizes) out.plans[`${w}x${h}`] = plan(w, h);
 for (const [w, h] of input.sizes) {
     for (const [name, st] of Object.entries(input.states)) {
         const pages = plan(w, h).form === 'pages' ? ['items', 'found'] : ['items'];
-        const strings = [], sprites = [];
+        const strings = [], sprites = [], runs = [], marks = [];
         let glyphs = [];
         for (const page of pages) {
             const r = inspect(st, w, h, page);
@@ -18,14 +20,17 @@ for (const [w, h] of input.sizes) {
             strings.push(...fresh);
             sprites.push(...r.static.art.map(a => a.src));
             glyphs = glyphs.concat(r.static.text);
+            runs.push(...r.static.runs.map(x => ({ ...x, page })));
+            marks.push(...r.static.marks.map(x => ({ ...x, page })));
             out.views[`${name}@${w}x${h}`] = {
-                strings: [...strings], model: r.model,
+                strings: [...strings], model: r.model, plan: r.plan,
                 items: sprites.filter(s => s.includes('art/item-')).length,
                 scrolls: sprites.filter(s => s.includes('art/scroll-')).length,
                 finds: sprites.filter(s => s.includes('art/find-')).length,
-                glyphs,
+                glyphs, runs: [...runs], marks: [...marks],
             };
         }
     }
 }
+for (const [at, st] of input.session ?? []) out.session.push([at, plan(1240, 1080, true, content(model(st)))]);
 process.stdout.write(JSON.stringify(out));

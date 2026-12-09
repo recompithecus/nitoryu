@@ -5,11 +5,13 @@
 Usage: tools/aka.sh tests/strips.py
 The take starts a little after the feed, so the script finds the new day in the take (the one
 frame run with the ruler ticks lit) and places every other row by the session's feed times from
-there. Writes out/take/strip-<row>.png (30 fps: one cell = one frame; the marker row at 10 fps)
-and the reduced clip's new day, and prints the frame numbers it used."""
+there. The layout follows the content, so each row is cropped with the plan of its moment.
+Writes out/take/strip-<row>.png (30 fps: one cell = one frame; the marker row at 10 fps) and the
+reduced clip's new day, and prints the frame numbers it used."""
 import importlib.util
 import json
 import subprocess as sp
+import sys
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parent.parent
@@ -24,13 +26,15 @@ def load(name):
 
 
 lm, cap = load('look_motion'), load('capture')
-plan = json.loads(sp.run(['node', '-e', "process.stdout.write(JSON.stringify(require('./view/logic.js').plan(1240, 1080)))"],
-                         cwd=LAB, capture_output=True, text=True, check=True).stdout)
+session = sp.run([sys.executable, str(LAB / 'tests/states.py'), '--session'], capture_output=True, text=True, check=True).stdout
+timeline = json.loads(sp.run(['node', str(LAB / 'tests/look-info.js')], input=json.dumps({'sizes': [], 'states': {}, 'session': json.loads(session)}),
+                             capture_output=True, text=True, check=True).stdout)['session']
+newday = lm.plan_at(timeline, lm.NEWDAY_AT)
 
 
 def newday_frame(mp4, need_lit=True):
-    S, r = plan['S'], plan['day']['ruler']
-    x0, y0, x1, y1 = lm.scr(plan, r)
+    S, r = newday['S'], newday['day']['ruler']
+    x0, y0, x1, y1 = lm.scr(newday, r)
     prev = None
     for i, f in enumerate(lm.frames(mp4, 1240, 1080)):
         well = f[y0 + 2 * S:y1 - 2 * S, x0 + 2 * S:x1 - 2 * S].astype(int)
@@ -47,19 +51,23 @@ def newday_frame(mp4, need_lit=True):
 
 def main():
     at = newday_frame(TAKE) / lm.FPS
-    off = 28.0 - at                    # feed seconds minus take seconds
-    S = plan['S']
-    box = lambda b, pad=2: f'{(b["w"] + 2 * pad) * S}:{(b["h"] + 2 * pad) * S}:{(b["x"] - pad) * S + plan["ox"]}:{(b["y"] - pad) * S + plan["oy"]}'
-    day = plan['day']['box']
-    hud = plan['hudL']
-    rows = [('newday', 28.0 - .1, .8, box(day, 4), 30), ('well', 34.0 - .1, .4, box(plan['window']), 30),
-            ('hp', 37.0 - .1, .4, box(hud), 30), ('tired70', 24.0 - .1, .4, box(plan['day']['gauge'], 12), 30),
-            ('marker', 29.0, 3.0, box(plan['day']['ruler'], 4), 10), ('standby', 44.0 - .2, .8, None, 30)]
+    off = lm.NEWDAY_AT - at                    # feed seconds minus take seconds
+
+    def box(p, b, pad=2):
+        S = p['S']
+        return f'{(b["w"] + 2 * pad) * S}:{(b["h"] + 2 * pad) * S}:{(b["x"] - pad) * S + p["ox"]}:{(b["y"] - pad) * S + p["oy"]}'
+    rows = [('newday', 28.0 - .1, .8, lambda p: box(p, p['day']['box'], 4), 30),
+            ('well', 34.0 - .1, .4, lambda p: box(p, p['window']), 30),
+            ('hp', 37.0 - .1, .4, lambda p: box(p, p['hudL']), 30),
+            ('tired70', 24.0 - .1, .4, lambda p: box(p, p['day']['gauge'], 12), 30),
+            ('marker', 29.0, 3.0, lambda p: box(p, p['day']['ruler'], 4), 10),
+            ('standby', 44.0 - .2, .8, lambda p: None, 30)]
     for name, feed_s, secs, crop, fps in rows:
-        cap.filmstrip(TAKE, feed_s - off, secs, name, crop, fps)
+        p = lm.plan_at(timeline, feed_s + secs / 2)   # the layout after the row's event
+        cap.filmstrip(TAKE, feed_s - off, secs, name, crop(p), fps)
     r = newday_frame(REDUCED, need_lit=False)
     if r is not None:
-        cap.filmstrip(REDUCED, r / lm.FPS - .1, .8, 'reduced-newday', box(day, 4), 30)
+        cap.filmstrip(REDUCED, r / lm.FPS - .1, .8, 'reduced-newday', box(newday, newday['day']['box'], 4), 30)
     print(f'take: new day at frame {round(at * lm.FPS)} ({at:.2f} s), feed offset {off:.2f} s; reduced new day at frame {r}')
 
 

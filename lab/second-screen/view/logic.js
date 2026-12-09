@@ -1,8 +1,9 @@
-// Brave Fencer Musashi second screen: MOCK-UP view logic (docs/UI-DIRECTION.md).
-// tick(state, env) gets the newest feed line (docs/FEED.md) and the window size; it returns the
-// properties of Main in main.slint, which only draws. Everything is laid out on one native
-// canvas in whole native px and drawn at one integer scale S (§4.1): plan(w, h, hud) picks S,
-// the form and the ladder step; every edge then sits on the S grid.
+// Brave Fencer Musashi second screen: MOCK-UP view logic (docs/UI-DIRECTION.md, as changed by
+// docs/UI-CRITIQUE.md "Round 2 (direction review)"). tick(state, env) gets the newest feed line
+// (docs/FEED.md) and the window size; it returns the properties of Main in main.slint, which only
+// draws. Everything is laid out on one native canvas in whole native px and drawn at one integer
+// scale S (§4.1): plan(w, h, hud, content) picks S, the form and the ladder step from the size;
+// the content then places the tiers. Every edge sits on the S grid.
 
 const MOTION = true;  // false: every move shows its end state at once (reduced motion)
 
@@ -11,7 +12,7 @@ const T = {
     hp: '#f8d800', miss: '#f80000', bp: '#00f850', frame: '#000000',
     gold: ['#181000', '#403008', '#503810', '#705010', '#988020', '#c09828', '#e8d038', '#f8f048'],
     rivet: '#e8e8c0', well: '#404040', rim: '#f8f8f8', rimIn: '#b3badd', slot: '#00045c',
-    tired: '#b8b8e0', flash: '#f8f8f8', spoil: '#f8e030',
+    tired: '#b8b8e0', flash: '#f8f8f8',
     fill: [[0x00, 0x04, 0x5c], [0x00, 0x04, 0xcd]],   // window body, top to bottom
     title: [[0x00, 0x08, 0xc0], [0x00, 0x00, 0xb0]],  // window title bar
 };
@@ -19,17 +20,24 @@ const FILL_STEPS = 15, TITLE_STEPS = 3;  // the gradients in bands (15-bit colou
 
 // ---- Measures, native px (§4.1, §6; HUD offsets measured on g1, docs/HANDOFF-rebuild.md) ---
 const K = {
-    S_MAX: 6, GAP: 8, STRIP_ASPECT: 2.6, PITCH: [12, 8, 6, 5],
+    S_MAX: 6, GAP: 8, STRIP_ASPECT: 2.6, PITCH: [12, 10, 8, 6, 5], MULT: [6, 5, 4, 3, 2],
     TOP: 2, SIDE: 4, SIDE_MIN: 2,     // the HUD sits 2 px from the top edge, the dials 4 px in
+    MARGIN: 11, MARGIN_MIN: 1,        // the last tier's bottom: 11 from the edge (as the column's x 11)
+    CLOCK_GAP: 24,                    // the least room between the clock and an inline tiredness
     HUD_H: 40, HUD_L: 122, HUD_R: 123, HUD_PAIR: 2,
-    WIN_W: 134, WIN_H: 85, WIN_BARE: 71,
-    FIND_W: 112, FIND_GAP: 6, SCROLL_W: 132, QUIET_H: 90, QUIET_STRIP_H: 62, FIND_PITCH: 14,
+    WIN_W: 134, WIN_BASE: 63, WIN_BARE: 67, TITLE: 13, CAP_MAX: 3, WELLS_W: 118, WELL_PITCH: 20,
+    ROW: 14, QUIET_PAD: 4, QUIET_MIN: 96, QUIET_GAP: 16, FIND_MIN: 92, FIND_GAP: 6, ICON_GAP: 3,
     TAB_H: 14, HIT: 48, STALE_S: 5, FLASH_S: 2 / 30, MOVE_S: 0.4,
-    TIRED_W: 92, OVERHANG: 4, // "Tired" + gauge; the now marker's half width past the ruler
+    TIRED_W: 82, TIRED_TXT: 33, GAUGE: 49, OVERHANG: 4, // "Tired" (31) + 2 + gauge; the marker's half width
 };
+// The 8 px face: 9-wide sheet cells (a 7 px capital's outline reaches column 8, which the next
+// glyph's column 0 shares). The narrow face (6 px advance): 8-wide cells drawn through a 7 clip.
 const ADV = 8, NARROW = 6, CELL_H = 9;
 const GLYPHS = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f·¤';
 const CLOCK = '0123456789:-';  // the clock sheets' order (tools/make-font.py)
+const CLOCK_LEAD = { '1': 1, '-': 1 };  // empty glyph columns before the ink (font.json clock_lead)
+// The last outline column of a glyph in the 8 px face (font.json caps_right; 6 for the rest).
+const RIGHT = ch => (ch >= 'A' && ch <= 'Z' ? ('BCIJ'.includes(ch) ? 7 : 8) : 6);
 // The clock at multiple m: ink m native px a glyph pixel, a 1 px outline; neighbours share
 // one outline column, so a digit advances 6m + 1 and the colon 2m + 1. 'HH:MM': 4 digits, a colon.
 const clockW = m => 4 * (6 * m + 1) + 2 * m + 2;
@@ -42,61 +50,165 @@ const box = (x, y, w, h) => ({ x, y, w, h });
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 // ---- Layout --------------------------------------------------------------------------------
-// The day tier at clock multiple m, ruler pitch p (px per hour), tiredness inline or on its
-// own row. cw: the content width (ruler, clock line); w adds the marker's overhang.
+// The content that sizes the lower tiers: perishable foods (caption rows, at most 3), finds,
+// an equipped scroll (the Lumina row) and the other found scrolls. REF is the fullest content
+// with one caption row: S, the form, the pitch and the clock are chosen against it, so they
+// depend on the size alone and the hero never changes size with the state (critique r2,
+// defect 1; caption rows yield to 1 before the clock shrinks).
+const REF = { perish: 1, finds: 5, equipped: true, others: 4 };
+const winH = (k, titled = true) => (k > 0 ? K.WIN_BASE + K.ROW * k : K.WIN_BARE) - (titled ? 0 : K.TITLE);
+
+// The quiet tier: the Lumina row, the other scrolls 2 a row per finds column, then the finds
+// (one column; two on the strip). Rows pitch 14; a row is 8 tall (outline, cap 6, outline).
+function quietRows(c, form) {
+    const findCols = form === 'strip' ? 2 : 1, perRow = 2 * findCols;
+    const rows = (c.equipped ? 1 : 0) + Math.ceil(c.others / perRow) + Math.ceil(c.finds / findCols);
+    return { rows, findCols, perRow, h: rows ? K.ROW * (rows - 1) + 8 : 0 };
+}
+
+// The largest number of caption rows (at most 3, at least 1 while a perishable food is held)
+// for which fits(k) holds; null if none does.
+function pickK(perish, fits, force) {
+    const lo = perish > 0 ? 1 : 0;
+    for (let k = Math.min(perish, K.CAP_MAX); k >= lo; k--) if (fits(k)) return k;
+    return force ? lo : null;
+}
+
+// The day tier at clock multiple m, ruler pitch p (px per hour), tiredness inline or on its own
+// row. cw is the ruler's width: the clock line never passes it (critique r2, defect 1).
 function dayBlock(m, p, inline) {
-    const line = inline ? clockW(m) + K.GAP + K.TIRED_W : Math.max(clockW(m), K.TIRED_W);
-    const cw = Math.max(24 * p, line);
-    return { m, p, inline, cw, w: cw + 2 * K.OVERHANG, h: clockH(m) + 22 + (inline ? 0 : 12) };
+    const cw = 24 * p;
+    const ok = inline ? clockW(m) + K.CLOCK_GAP + K.TIRED_W <= cw : clockW(m) <= cw && K.TIRED_TXT + K.GAUGE <= cw;
+    return ok ? { m, p, inline, cw, w: cw + 2 * K.OVERHANG, h: clockH(m) + 22 + (inline ? 0 : 12) } : null;
 }
 
-// The ladder (§5.4) as a preference order: S first (outside), then the ruler pitch, then the
-// tiredness inline, then the 3x clock; gaps yield first (every form tests at the 8 px minimum).
+// The ladder as a preference order: S first (outside), then the ruler pitch, then the tiredness
+// inline, then the largest clock (6x down to 2x); gaps yield first (every form fits at 8).
 function* ladder() {
-    for (const p of K.PITCH) for (const inline of [true, false]) for (const m of [3, 2]) yield dayBlock(m, p, inline);
+    for (const p of K.PITCH) for (const inline of [true, false]) for (const m of K.MULT) {
+        const d = dayBlock(m, p, inline);
+        if (d) yield d;
+    }
 }
 
-// The minimum size of each form at one day block; hud = false drops the band.
-function need(form, d, hud, G) {
-    const hudH = hud ? K.HUD_H : 0;
-    if (form === 'row') {
-        const content = Math.max(d.cw, K.WIN_W + G + K.SCROLL_W);
-        return {
-            w: Math.max(content + 2 * K.OVERHANG + 2 * K.SIDE_MIN, hud ? 2 * K.SIDE + K.HUD_L + K.HUD_R + G : 0),
-            h: K.TOP + hudH + (hud ? G : 0) + d.h + G + Math.max(K.WIN_H, K.QUIET_H) + G,
-        };
-    }
-    if (form === 'stack' || form === 'pages') {
-        const cw = Math.max(d.cw, K.WIN_W, K.SCROLL_W, hud ? Math.max(K.HUD_L, K.HUD_R) : 0);
-        const lower = form === 'pages' ? K.TAB_H + 4 + Math.max(K.WIN_H, K.QUIET_H)
-            : K.WIN_H + G + K.QUIET_H;
-        return {
-            w: Math.max(cw, d.cw + 2 * K.OVERHANG) + 2 * K.SIDE_MIN,
-            h: K.TOP + (hud ? 2 * K.HUD_H + K.HUD_PAIR + G : 0) + d.h + G + lower + G,
-        };
-    }
-    const dw = Math.max(d.w, K.OVERHANG + 2 * K.FIND_W + K.FIND_GAP, K.SCROLL_W);  // strip
+// The day tier's parts, relative to the canvas: clock, tiredness text and gauge, ruler, labels.
+// Inline, the tiredness sits right-aligned to the ruler's end on the clock's last text row; on
+// its own row, the gauge runs to the ruler's end.
+function dayParts(d, x, y) {
+    const ch = clockH(d.m), clock = box(x, y, clockW(d.m), ch);
+    const tiredY = d.inline ? y + ch - 8 : y + ch + 4;
+    const tiredX = d.inline ? x + d.cw - K.TIRED_W : x;
+    const rulerY = y + ch + 4 + (d.inline ? 0 : 12);
     return {
-        w: 2 * K.SIDE + (hud ? K.HUD_L + K.HUD_R + 2 * G : 0) + dw + G + K.WIN_W,
-        h: Math.max(K.TOP + K.WIN_H + 2, hud ? K.TOP + K.HUD_H + 2 : 0, K.TOP + d.h + G + K.QUIET_STRIP_H + G),
+        clock, tired: box(tiredX, tiredY, 31, 8),
+        gauge: box(tiredX + K.TIRED_TXT, tiredY + 2, d.inline ? K.GAUGE : d.cw - K.TIRED_TXT, 4),
+        ruler: box(x, rulerY, 24 * d.p, 8), labels: box(x, rulerY + 10, 24 * d.p, 8),
+        box: box(x - K.OVERHANG, y, d.w, d.h),
     };
 }
 
-function fit(form, W, H, hud, G = K.GAP) {
-    for (const d of ladder()) {
-        const n = need(form, d, hud, G);
-        if (n.w <= W && n.h <= H) return d;
+// Each form returns its blocks for content c, or null when it does not fit (force: place anyway).
+// Vertical rule (critique r2, defect 1): the clock has already taken its size; the last tier's
+// bottom sits MARGIN from the bottom edge; the rest of the height is shared by the tier gaps.
+function rowForm(d, W, H, hud, c, G, force) {
+    const cw = Math.max(d.cw, K.WIN_W + G + K.QUIET_MIN);
+    if (!force && (cw + 2 * K.OVERHANG + 2 * K.SIDE_MIN > W || (hud && 2 * K.SIDE + K.HUD_L + K.HUD_R + G > W))) return null;
+    const qw = Math.max(K.QUIET_MIN, cw - K.WIN_W - K.QUIET_GAP);
+    const q = quietRows(c, 'row');
+    const lowerOf = k => Math.max(winH(k), q.rows ? K.QUIET_PAD + q.h : 0);
+    const top = K.TOP + (hud ? K.HUD_H + G : 0);
+    const k = pickK(c.perish, k => top + d.h + G + lowerOf(k) + K.MARGIN_MIN <= H, force);
+    if (k == null) return null;
+    const lower = lowerOf(k), nG = hud ? 2 : 1;
+    const free = H - (K.TOP + (hud ? K.HUD_H : 0) + d.h + lower);
+    const margin = clamp(free - nG * G, K.MARGIN_MIN, K.MARGIN);
+    const x = Math.floor((W - cw) / 2), lowY = H - margin - lower;
+    const dayY = hud ? K.TOP + K.HUD_H + Math.floor((free - margin) / nG) : K.TOP;
+    return {
+        k, margin, col: { x, right: x + cw }, quietL: q,
+        hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
+        day: dayParts(d, x, dayY), window: box(x, lowY, K.WIN_W, winH(k)),
+        quiet: box(x + cw - qw, lowY + K.QUIET_PAD, qw, q.h),
+    };
+}
+
+function stackForm(d, W, H, hud, c, G, force, pages) {
+    const cw = Math.max(d.cw, K.WIN_W, K.QUIET_MIN, hud ? Math.max(K.HUD_L, K.HUD_R) : 0);
+    if (!force && Math.max(cw, d.w) + 2 * K.SIDE_MIN > W) return null;
+    const q = quietRows(c, 'stack');
+    const band = hud ? 2 * K.HUD_H + K.HUD_PAIR : 0;
+    // The lower part: the window, then the quiet tier (stack), or one page behind tabs (pages).
+    const pageH = k => Math.max(winH(k, false), q.h);
+    const lowerOf = k => (pages ? K.TAB_H + 4 + pageH(k) : winH(k) + q.h);
+    const nG = (hud ? 1 : 0) + 1 + (!pages && q.rows ? 1 : 0);
+    const k = pickK(c.perish, k => K.TOP + band + d.h + lowerOf(k) + nG * G + K.MARGIN_MIN <= H, force);
+    if (k == null) return null;
+    const free = H - (K.TOP + band + d.h + lowerOf(k));
+    const margin = clamp(free - nG * G, K.MARGIN_MIN, K.MARGIN);
+    const spare = Math.max(0, free - margin), g = Math.floor(spare / nG);
+    const gaps = Array(nG).fill(g);
+    gaps[0] += spare - g * nG;      // the remainder: to the top gap
+    const x = Math.max(K.SIDE_MIN, Math.floor((W - cw) / 2));
+    const out = { k, margin, col: { x, right: x + cw }, quietL: q, tabs: [] };
+    out.hudL = box(x, K.TOP, K.HUD_L, K.HUD_H);
+    out.hudR = box(x + cw - K.HUD_R, K.TOP + K.HUD_H + K.HUD_PAIR, K.HUD_R, K.HUD_H);
+    let y = K.TOP + band, i = 0;
+    if (hud) y += gaps[i++];
+    out.day = dayParts(d, clamp(x, K.OVERHANG, W - K.OVERHANG - d.cw), y);
+    y += d.h + gaps[i++];
+    if (pages) {
+        out.tabsY = y;
+        y += K.TAB_H + 4;
+        out.window = box(x, y, cw, winH(k, false));
+        out.quiet = box(x, y, cw, q.h);
+    } else {
+        out.window = box(x, y, cw, winH(k));
+        y += winH(k) + (q.rows ? gaps[i++] : 0);
+        out.quiet = box(x, y, cw, q.h);
     }
+    return out;
+}
+
+function stripForm(d, W, H, hud, c, G, force) {
+    const qw = Math.max(d.cw, 2 * K.FIND_MIN + K.FIND_GAP);   // the quiet tier never passes the ruler's end
+    const dw = qw + 2 * K.OVERHANG;
+    const used = 2 * K.SIDE + (hud ? K.HUD_L + K.HUD_R : 0) + dw + K.WIN_W, nG = hud ? 3 : 1;
+    const q = quietRows(c, 'strip');
+    const dayNeed = K.TOP + d.h + (q.rows ? G + q.h : 0) + K.MARGIN_MIN;
+    if (!force && (used + nG * G > W || dayNeed > H || (hud && K.TOP + K.HUD_H + K.MARGIN_MIN > H))) return null;
+    const k = pickK(c.perish, k => K.TOP + winH(k) + K.MARGIN_MIN <= H, force);
+    if (k == null) return null;
+    const g = Math.max(G, Math.floor((W - used) / nG));
+    const dayX = K.SIDE + (hud ? K.HUD_L + g : 0) + K.OVERHANG;
+    const margin = clamp(H - (K.TOP + d.h + G + q.h), K.MARGIN_MIN, K.MARGIN);
+    return {
+        k, margin, col: { x: dayX, right: dayX + qw }, quietL: q,
+        hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
+        day: dayParts(d, dayX, K.TOP), window: box(dayX - K.OVERHANG + dw + g, K.TOP, K.WIN_W, winH(k)),
+        quiet: box(dayX, H - margin - q.h, qw, q.h),
+    };
+}
+
+function layout(form, d, W, H, hud, c, G, force = false) {
+    if (form === 'row') return rowForm(d, W, H, hud, c, G, force);
+    if (form === 'strip') return stripForm(d, W, H, hud, c, G, force);
+    return stackForm(d, W, H, hud, c, G, force, form === 'pages');
+}
+
+function fit(form, W, H, hud, G = K.GAP) {
+    for (const d of ladder()) if (layout(form, d, W, H, hud, REF, G)) return d;
     return null;
 }
 
 const planCache = new Map();
-// plan(w, h, hud): S, the native canvas, the form and every block's box in native px. Pure.
-function plan(w, h, hud = true) {
-    const key = `${w}x${h}${hud}`;
+// plan(w, h, hud, c): S, the native canvas, the form and every block's box in native px. Pure.
+// S, the form, the pitch, the tiredness place and the clock come from the size alone (REF).
+function plan(w, h, hud = true, c = REF) {
+    const cc = { perish: Math.min(c.perish, K.CAP_MAX), finds: c.finds, equipped: !!c.equipped, others: c.others };
+    const key = `${w}x${h}${hud}|${cc.perish}|${cc.finds}|${cc.equipped}|${cc.others}`;
     if (planCache.has(key)) return planCache.get(key);
-    let out = null;
-    for (let S = K.S_MAX; S >= 1 && !out; S--) {
+    let pick = null;
+    for (let S = K.S_MAX; S >= 1 && !pick; S--) {
         const W = Math.floor(w / S), H = Math.floor(h / S);
         const fits = {};
         for (const f of ['row', 'stack', 'strip']) fits[f] = fit(f, W, H, hud);
@@ -105,96 +217,42 @@ function plan(w, h, hud = true) {
         else if (fits.row) form = 'row';
         else if (fits.stack) form = 'stack';
         else if (fits.strip) form = 'strip';
-        if (form) out = place(form, fits[form], S, W, H, w, h, hud, K.GAP);
+        if (form) pick = { form, d: fits[form], S, G: K.GAP };
     }
     // The last rung (§5): two pages at S = 1, behind a tab bar under the day. Below every
     // target size, the gaps may then go under 8 (to 2) before anything leaves the window.
-    const W1 = Math.floor(w), H1 = Math.floor(h);
     for (const G of [K.GAP, 2]) {
         for (const form of G === K.GAP ? ['pages'] : ['row', 'strip', 'stack', 'pages']) {
-            if (out) break;
-            const d = fit(form, W1, H1, hud, G);
-            if (d) out = place(form, d, 1, W1, H1, w, h, hud, G);
+            if (pick) break;
+            const d = fit(form, Math.floor(w), Math.floor(h), hud, G);
+            if (d) pick = { form, d, S: 1, G };
         }
     }
-    // Smaller still (under 138 wide, or under about 176 tall when narrower than a strip): below
-    // the floor, the pages rung is drawn as is and the window cuts it (marked cut).
-    if (!out) out = { ...place('pages', dayBlock(2, 5, false), 1, W1, H1, w, h, hud, 2), cut: true };
+    // Smaller still: below the floor, the pages rung is drawn as is and the window cuts it.
+    const cut = !pick;
+    if (cut) pick = { form: 'pages', d: dayBlock(2, 5, false), S: 1, G: 2 };
+    const out = place(pick, w, h, hud, cc, cut);
     planCache.set(key, out);
     return out;
 }
 
-// The day tier's parts, relative to the canvas: clock, tiredness text and gauge, ruler, labels.
-function dayParts(d, x, y) {
-    const ch = clockH(d.m), clock = box(x, y, clockW(d.m), ch);
-    const tiredY = d.inline ? y + ch - 8 : y + ch + 4;
-    const tiredX = d.inline ? x + d.cw - K.TIRED_W : x;
-    const rulerY = y + ch + 4 + (d.inline ? 0 : 12);
-    return {
-        clock, tired: box(tiredX, tiredY, 40, 8), gauge: box(tiredX + 43, tiredY + 2, 49, 4),
-        ruler: box(x, rulerY, 24 * d.p, 8), labels: box(x, rulerY + 10, 24 * d.p, 8),
-        box: box(x - K.OVERHANG, y, d.w, d.h),
-    };
-}
-
-function place(form, d, S, W, H, w, h, hud, G) {
+function place({ form, d, S, G }, w, h, hud, c, cut) {
+    const W = Math.floor(w / S), H = Math.floor(h / S);
     const ox = Math.floor((w - W * S) / 2), oy = Math.floor((h - H * S) / 2);
-    const p = { S, W, H, ox, oy, form, hud, m: d.m, pitch: d.p, inline: d.inline, tabs: [] };
-    const hudH = hud ? K.HUD_H : 0;
-    if (form === 'row') {
-        const content = Math.max(d.cw, K.WIN_W + G + K.SCROLL_W);
-        const x = Math.floor((W - content - 2 * K.OVERHANG) / 2) + K.OVERHANG;
-        const lower = Math.max(K.WIN_H, K.QUIET_H);
-        const gaps = hud ? 3 : 2;
-        const g = Math.floor((H - K.TOP - hudH - d.h - lower) / gaps);
-        const dayY = K.TOP + (hud ? hudH + g : 0), lowY = dayY + d.h + g;
-        const gx = clamp(content - K.WIN_W - K.SCROLL_W, G, 16);
-        Object.assign(p, {
-            hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
-            day: dayParts(d, x, dayY), window: box(x, lowY, K.WIN_W, K.WIN_H),
-            quiet: box(x + K.WIN_W + gx, lowY, K.SCROLL_W, K.QUIET_H), quietForm: 'column',
-        });
-    } else if (form === 'stack' || form === 'pages') {
-        const cw = Math.max(d.cw, K.WIN_W, K.SCROLL_W, hud ? Math.max(K.HUD_L, K.HUD_R) : 0);
-        const tw = Math.max(cw, d.cw + 2 * K.OVERHANG);
-        const x = Math.max(K.SIDE_MIN, Math.floor((W - tw) / 2)) + Math.floor((tw - cw) / 2);
-        const bandH = hud ? 2 * K.HUD_H + K.HUD_PAIR : 0;
-        const lower = form === 'pages' ? K.TAB_H + 4 + Math.max(K.WIN_H, K.QUIET_H) : K.WIN_H + K.QUIET_H;
-        const gaps = (hud ? 1 : 0) + (form === 'pages' ? 2 : 3);
-        const g = Math.floor((H - K.TOP - bandH - d.h - lower) / gaps);
-        const dayY = K.TOP + (hud ? bandH + g : 0);
-        const lowY = dayY + d.h + g;
-        Object.assign(p, {
-            hudL: box(x, K.TOP, K.HUD_L, K.HUD_H), hudR: box(x + cw - K.HUD_R, K.TOP + K.HUD_H + K.HUD_PAIR, K.HUD_R, K.HUD_H),
-            day: dayParts(d, clamp(x, K.OVERHANG, W - K.OVERHANG - d.cw), dayY), quietForm: 'column',
-        });
-        if (form === 'stack') {
-            p.window = box(x, lowY, K.WIN_W, K.WIN_H);
-            p.quiet = box(x, lowY + K.WIN_H + g, K.SCROLL_W, K.QUIET_H);
-        } else {
-            const half = Math.floor(cw / 2);
-            const hitH = Math.max(K.TAB_H, Math.ceil(K.HIT / S));
-            const hy = clamp(lowY + K.TAB_H / 2 - hitH / 2, 0, H - hitH);
-            p.tabs = [['items', 'ITEMS'], ['found', 'FOUND']].map(([id, label], i) => ({
-                id, label, ...box(x + i * half, lowY, half - (i ? 0 : 2), K.TAB_H),
-                hit: box(x + i * half, hy, half - (i ? 0 : 2), hitH),
-            }));
-            const pageY = lowY + K.TAB_H + 4;
-            p.window = box(x, pageY, K.WIN_W, K.WIN_H);
-            p.quiet = box(x, pageY, K.SCROLL_W, K.QUIET_H);
-        }
-    } else {  // strip
-        const dw = Math.max(d.w, K.OVERHANG + 2 * K.FIND_W + K.FIND_GAP, K.SCROLL_W);
-        const used = 2 * K.SIDE + (hud ? K.HUD_L + K.HUD_R : 0) + dw + K.WIN_W;
-        const g = Math.floor((W - used) / (hud ? 3 : 1));
-        const dayX = K.SIDE + (hud ? K.HUD_L + g : 0) + K.OVERHANG;
-        const gv = Math.floor((H - K.TOP - d.h - K.QUIET_STRIP_H) / 2);
-        Object.assign(p, {
-            hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
-            day: dayParts(d, dayX, K.TOP),
-            window: box(dayX - K.OVERHANG + dw + g, K.TOP, K.WIN_W, K.WIN_H),
-            quiet: box(dayX, K.TOP + d.h + gv, 2 * K.FIND_W + K.FIND_GAP, K.QUIET_STRIP_H), quietForm: 'strip',
-        });
+    const L = layout(form, d, W, H, hud, c, G, true);
+    const p = { S, W, H, ox, oy, form, hud, G, m: d.m, pitch: d.p, inline: d.inline, tabs: [], ...L };
+    if (cut) p.cut = true;
+    const titled = form !== 'pages';
+    p.wells = { x: p.window.x + Math.floor((p.window.w - K.WELLS_W) / 2), y: p.window.y + (titled ? 21 : 8), pitch: K.WELL_PITCH };
+    if (form === 'pages') {
+        const half = Math.floor(p.col.right - p.col.x) >> 1;
+        const hitH = Math.max(K.TAB_H, Math.ceil(K.HIT / S));
+        const hy = clamp(p.tabsY + K.TAB_H / 2 - hitH / 2, 0, H - hitH);
+        p.tabs = [['items', 'ITEMS'], ['found', 'FOUND']].map(([id, label], i) => ({
+            id, label, ...box(p.col.x + i * half, p.tabsY, half - (i ? 0 : 2), K.TAB_H),
+            hit: box(p.col.x + i * half, hy, half - (i ? 0 : 2), hitH),
+        }));
+        delete p.tabsY;
     }
     if (!hud) { delete p.hudL; delete p.hudR; }
     return p;
@@ -216,12 +274,10 @@ function model(s) {
     const c = s.clock && typeof s.clock.min === 'number' ? s.clock : null;
     const f = s.fusion ?? {};
     const held = (f.learned ?? []).find(x => x.id === f.active);
-    const bag = (Array.isArray(s.bag) ? s.bag : []).slice(0, 12).map(it => {
-        const perish = it.next_min != null && it.stage_min > 0;
-        return { key: `${it.id}|${it.name}`, name: it.name, art: ITEM_ART(it), next: perish ? it.next_min : null,
-            frac: perish ? clamp(it.next_min / it.stage_min, 0, 1) : null };
-    });
-    const soon = bag.filter(b => b.next != null).sort((a, b) => a.next - b.next)[0] ?? null;
+    const bag = (Array.isArray(s.bag) ? s.bag : []).slice(0, 12).map(it => (
+        { key: `${it.id}|${it.name}`, name: it.name, art: ITEM_ART(it), next: it.next_min ?? null }));
+    // Perishable foods, soonest rename first (the caption rows; critique r2, defect 4).
+    const perish = bag.filter(b => b.next != null).sort((a, b) => a.next - b.next);
     const sc = s.scrolls ?? {};
     const found = (Array.isArray(sc) ? sc : sc.found ?? []).filter(k => SCROLLS[k]);
     const equipped = found.includes(sc.equipped) ? sc.equipped : null;
@@ -230,11 +286,14 @@ function model(s) {
         skill: held ? held.name : 'Fusion',
         day: c ? c.day : null, dow: c ? c.dow : '', min: c ? clamp(Math.floor(c.min), 0, 1439) : null,
         tired: c && typeof s.sleep === 'number' ? clamp(s.sleep, 0, 1) : null,
-        bag, soon, hasBag: Array.isArray(s.bag),
+        bag, perish, hasBag: Array.isArray(s.bag),
         scrolls: equipped ? [equipped, ...found.filter(k => k !== equipped)] : found, equipped,
         finds: FINDS.filter(([k]) => (s[k] ?? 0) >= 1).map(([k, word]) => ({ k, word, n: Math.min(99, s[k]) })),
     };
 }
+// What the lower tiers must hold (plan's c).
+const content = m => ({ perish: m.perish.length, finds: m.finds.length, equipped: !!m.equipped,
+    others: m.scrolls.length - (m.equipped ? 1 : 0) });
 
 // ---- Drawing helpers: everything in native px; Slint multiplies by S -----------------------
 const col = h => `color:${h}`;
@@ -252,10 +311,11 @@ function gradient(out, x, y, w, h, stops, steps) {  // horizontal bands, top to 
         }
     }
 }
-// A glyph run: one sprite per glyph from the ink's sheet. adv 8 (the HUD face) or 6 (the
-// narrow Day line: a 7-wide clip, so neighbours overlap only on outline pixels).
+// The clock: the first glyph's empty lead columns move left of x, so the first ink column
+// (its outline included) sits on x, the content column's edge (critique r2, defect 6).
 function clockRun(out, str, x, y, ink, m) {
     const cell = 6 * m + 2;
+    x -= m * (CLOCK_LEAD[str[0]] ?? 0);
     for (const ch of str) {
         const k = CLOCK.indexOf(ch), colon = ch === ':';
         const sx = k * cell + (colon ? 2 * m : 0), sw = colon ? 2 * m + 2 : cell;
@@ -264,19 +324,21 @@ function clockRun(out, str, x, y, ink, m) {
     }
     return out;
 }
-function run(out, str, x, y, ink, m = 1, adv = ADV) {
-    const clip = adv === ADV ? 8 : 7;
+// A glyph run: one sprite per glyph from the ink's sheet. adv 8: the HUD and menu face (9-wide
+// cells); adv 6: the narrow face of the Day line and the quiet tier (a 7-wide clip). Neighbours
+// overlap only on outline pixels.
+function run(out, str, x, y, ink, adv = ADV) {
+    const wide = adv === ADV, cw = wide ? 9 : 8, clip = wide ? 9 : 7;
     for (let i = 0; i < str.length; i++) {
         const k = GLYPHS.indexOf(str[i]);
         if (k <= 0) continue;
-        out.push({ x: x + i * adv * m, y, w: clip * m, h: CELL_H * m, sx: (k % 16) * 8, sy: Math.floor(k / 16) * CELL_H,
-            sw: clip, sh: CELL_H, src: `img:art/font-${ink}.png` });
+        out.push({ x: x + i * adv, y, w: clip, h: CELL_H, sx: (k % 16) * cw, sy: Math.floor(k / 16) * CELL_H,
+            sw: clip, sh: CELL_H, src: `img:art/font-${ink}${wide ? '' : '-n'}.png` });
     }
     return out;
 }
-// The run's drawn width: the last 8 px cell ends in an empty column; a narrow cell is 7 wide.
-const runW = (str, m = 1, adv = ADV) => (adv === ADV ? str.length * 8 - 1 : str.length * 6 + 1) * m;
-const runRight = (out, str, right, y, ink, m = 1, adv = ADV) => run(out, str, right - runW(str, m, adv), y, ink, m, adv);
+// The run's drawn width, to its last outline column.
+const runW = (str, adv = ADV) => (str.length - 1) * adv + (adv === ADV ? RIGHT(str[str.length - 1]) : 6) + 1;
 const sprite = (out, name, x, y, w, h) => out.push({ x, y, w, h, sx: 0, sy: 0, sw: w, sh: h, src: `img:art/${name}.png` });
 // A bar in the HUD's construction: a 1 px black frame round a 2 px fill (§6.1).
 function bar(out, x, y, w, parts) {
@@ -284,94 +346,115 @@ function bar(out, x, y, w, parts) {
     let at = x + 1;
     for (const [len, c] of parts) if (len > 0) { out.push({ x: at, y: y + 1, w: len, h: 2, c: col(c) }); at += len; }
 }
+// Text, recorded for the checks: the visible strings, and each run's box and block (A11, A19).
+function txt(o, block, s, x, y, ink, adv = ADV) {
+    run(o.text, s, x, y, ink, adv);
+    o.strings.push(s);
+    o.runs.push({ s, block, x, y, w: runW(s, adv), h: 8 });
+}
+const txtRight = (o, block, s, right, y, ink, adv = ADV) => txt(o, block, s, right - runW(s, adv), y, ink, adv);
+// A mark (icon, bar, gauge, glyph-icon) and why it may stand without a word (A19).
+const mark = (o, block, kind, b, exempt = null) => o.marks.push({ block, kind, x: b.x, y: b.y, w: b.w, h: b.h, exempt });
+function icon(o, block, name, x, y, w, h, exempt = null) {
+    sprite(o.art, name, x, y, w, h);
+    mark(o, block, name, box(x, y, w, h), exempt);
+}
 
 // ---- The static layer: frames, wells, dials, icons and text --------------------------------
 function drawHud(p, m, o) {
     if (!p.hudL) return;
     const L = p.hudL, R = p.hudR;
-    sprite(o.art, 'dial', L.x, L.y, 39, 39);
-    run(o.text, `HP·${m.hp[0]}/${m.hp[1]}`, L.x + 42, L.y + 12, 'pale');
-    run(o.text, `BP·${m.bp[0]}/${m.bp[1]}`, L.x + 42, L.y + 32, 'green');
+    icon(o, 'hudL', 'dial', L.x, L.y, 39, 39, 'the HUD dial');
+    txt(o, 'hudL', `HP·${m.hp[0]}/${m.hp[1]}`, L.x + 42, L.y + 12, 'pale');
+    txt(o, 'hudL', `BP·${m.bp[0]}/${m.bp[1]}`, L.x + 42, L.y + 32, 'green');
+    mark(o, 'hudL', 'hp bar', box(L.x + 43, L.y + 21, 49, 4), 'the HUD bar');
+    mark(o, 'hudL', 'bp bar', box(L.x + 43, L.y + 27, 49, 4), 'the HUD bar');
     run(o.text, '¤', R.x, R.y + 12, 'pale');
-    runRight(o.text, String(m.money), R.x + 80, R.y + 12, 'pale');
-    run(o.text, cut(m.skill, 10), R.x, R.y + 22, 'blue');
+    mark(o, 'hudR', 'money glyph', box(R.x, R.y + 12, 8, 8));
+    txtRight(o, 'hudR', String(m.money), R.x + 80, R.y + 12, 'pale');
+    txt(o, 'hudR', cut(m.skill, 10), R.x, R.y + 22, 'blue');
     if (m.day != null) {
-        run(o.text, 'Day:', R.x, R.y + 32, 'gold', 1, NARROW);
-        runRight(o.text, `${m.day} ${m.dow}`, R.x + 82, R.y + 32, 'gold', 1, NARROW);  // g1: 3 px past the money digits
+        txt(o, 'hudR', 'Day:', R.x, R.y + 32, 'gold', NARROW);
+        txtRight(o, 'hudR', `${m.day} ${m.dow}`, R.x + 82, R.y + 32, 'gold', NARROW);  // g1: 3 px past the money digits
     }
-    sprite(o.art, 'portrait', R.x + 84, R.y, 39, 39);
-    o.strings.push(`HP·${m.hp[0]}/${m.hp[1]}`, `BP·${m.bp[0]}/${m.bp[1]}`, String(m.money), cut(m.skill, 10));
-    if (m.day != null) o.strings.push('Day:', `${m.day} ${m.dow}`);
+    icon(o, 'hudR', 'portrait', R.x + 84, R.y, 39, 39, 'the HUD dial');
 }
 
-function drawRuler(p, o) {
+function drawDay(p, m, o) {
     const r = p.day.ruler, P = p.pitch;
+    if (m.tired != null) {
+        txt(o, 'day', 'Tired', p.day.tired.x, p.day.tired.y, 'pale', NARROW);
+        mark(o, 'day', 'tiredness gauge', p.day.gauge);
+    }
+    if (m.min != null) mark(o, 'day', 'now marker', box(r.x, r.y - 1, r.w, 9), 'named by the clock');
     o.base.push({ ...r, c: col(T.gold[1]) });
     o.base.push({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: 6, c: col(T.gold[3]) });
     o.base.push({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: 1, c: col(T.gold[5]) });
     o.base.push({ x: r.x + 1, y: r.y + 1, w: 1, h: 5, c: col(T.gold[5]) });
     o.base.push({ x: r.x + 2, y: r.y + 2, w: r.w - 4, h: 4, c: col(T.well) });
     for (const x of [r.x, r.x + r.w - 2]) o.base.push({ x, y: r.y + 3, w: 2, h: 2, c: col(T.rivet) });
+    mark(o, 'day', 'ruler', r);
     for (const hr of [6, 12, 18]) {
         const s = String(hr);
-        run(o.text, s, r.x + hr * P - 4 * s.length + 1, p.day.labels.y, 'quiet');
-        o.strings.push(s);
+        txt(o, 'day', s, r.x + hr * P - 4 * s.length + 1, p.day.labels.y, 'quiet');
     }
 }
 
 function drawWindow(p, m, o) {
-    const b = p.window, caption = m.soon != null;
-    const h = caption ? K.WIN_H : K.WIN_BARE;
+    const b = p.window, titled = p.form !== 'pages', h = b.h;
     o.base.push({ x: b.x, y: b.y, w: b.w, h, c: col(T.rim) });
     o.base.push({ x: b.x + 1, y: b.y + 1, w: b.w - 2, h: h - 2, c: col(T.rimIn) });
-    gradient(o.base, b.x + 2, b.y + 15, b.w - 4, h - 17, T.fill, FILL_STEPS);
-    gradient(o.base, b.x + 2, b.y + 2, b.w - 4, 13, T.title, TITLE_STEPS);
-    run(o.text, 'ITEMS', b.x + (b.w - 40) / 2, b.y + 4, 'blue');
-    o.strings.push('ITEMS');
+    if (titled) {   // on the pages rung the tab names the window (critique r2, defect 10)
+        gradient(o.base, b.x + 2, b.y + 15, b.w - 4, h - 17, T.fill, FILL_STEPS);
+        gradient(o.base, b.x + 2, b.y + 2, b.w - 4, 13, T.title, TITLE_STEPS);
+        txt(o, 'window', 'ITEMS', b.x + Math.floor((b.w - runW('ITEMS')) / 2), b.y + 4, 'blue');
+    } else gradient(o.base, b.x + 2, b.y + 2, b.w - 4, h - 4, T.fill, FILL_STEPS);
+    const W0 = p.wells, wx = W0.x - b.x;
     for (let i = 0; i < 12; i++) {
-        const x = b.x + 8 + (i % 6) * 20, y = b.y + 21 + Math.floor(i / 6) * 24;
+        const x = W0.x + (i % 6) * W0.pitch, y = W0.y + Math.floor(i / 6) * W0.pitch;
         o.base.push({ x, y, w: 18, h: 18, c: col(T.slot) });
         const it = m.bag[i];
-        if (!it) continue;
-        sprite(o.art, it.art, x + 1, y + 1, 16, 16);
-        if (it.frac != null) {
-            const len = Math.round(16 * it.frac);
-            bar(o.base, x, y + 19, 18, [[len, T.spoil], [16 - len, T.frame]]);
-        }
+        if (it) icon(o, 'window', it.art, x + 1, y + 1, 16, 16, 'an item in its well');
     }
-    if (caption) {
-        const t = gameTime(m.soon.next);
-        const cells = Math.floor((118 - runW(t) - 8 + 1) / ADV);
-        const name = cut(m.soon.name, cells);
-        run(o.text, name, b.x + 8, b.y + 69, 'blue');
-        runRight(o.text, t, b.x + 126, b.y + 69, 'gold');
-        o.strings.push(name, t);
+    // Caption rows: one per perishable food, soonest first; the game's name, then the game
+    // time to its rename in gold, right-aligned (critique r2, defect 4).
+    for (let i = 0; i < p.k; i++) {
+        const food = m.perish[i], y = W0.y + 2 * W0.pitch + 2 + i * K.ROW;
+        const t = gameTime(food.next), right = b.x + b.w - wx;
+        const cells = Math.floor((b.w - 2 * wx - runW(t) - 8 + 1) / ADV);
+        txt(o, 'window', cut(food.name, cells), b.x + wx, y, 'blue');
+        txtRight(o, 'window', t, right, y, 'gold');
     }
 }
 
-function drawQuiet(b, form, m, o) {
-    let y = b.y;
-    if (m.scrolls.length) {
-        let x = b.x;
-        m.scrolls.forEach((k, i) => {
-            sprite(o.art, `scroll-${k}`, x, y, 16, 16);
-            x += 18;
-            if (i === 0 && m.equipped) {
-                run(o.text, SCROLLS[k], x, y + 4, 'pale');
-                o.strings.push(SCROLLS[k]);
-                x += runW(SCROLLS[k]) + 5;
-            }
-        });
-        y += 20;
+// The quiet tier (critique r2, defect 3): `Lumina:`, the equipped scroll's glyph-icon and name in
+// ink.pale; the other scrolls by name in ink.quiet, 2 a row per finds column; then the finds
+// (glyph-icon, word, gold count right-aligned to the column's edge). The narrow face throughout.
+function drawQuiet(p, m, o) {
+    const b = p.quiet, q = p.quietL;
+    if (!q.rows) return;
+    let y = b.y, rest = m.scrolls;
+    const named = (k, x, yy, ink) => {
+        icon(o, 'quiet', `scroll-${k}`, x, yy, 8, 8);
+        txt(o, 'quiet', SCROLLS[k], x + 8 + K.ICON_GAP, yy, ink, NARROW);
+    };
+    if (m.equipped) {
+        txt(o, 'quiet', 'Lumina:', b.x, y, 'pale', NARROW);
+        named(m.equipped, b.x + runW('Lumina:', NARROW) + K.ICON_GAP, y, 'pale');
+        rest = m.scrolls.slice(1);
+        y += K.ROW;
     }
-    const rows = form === 'strip' ? Math.ceil(m.finds.length / 2) : m.finds.length;
+    const pitch = Math.floor((b.w + K.FIND_GAP) / q.perRow);
+    rest.forEach((k, i) => named(k, b.x + (i % q.perRow) * pitch, y + Math.floor(i / q.perRow) * K.ROW, 'quiet'));
+    y += Math.ceil(rest.length / q.perRow) * K.ROW;
+    const fw = Math.floor((b.w - (q.findCols - 1) * K.FIND_GAP) / q.findCols);
+    const rows = Math.ceil(m.finds.length / q.findCols);
     m.finds.forEach((f, i) => {
-        const c = rows ? Math.floor(i / rows) : 0;
-        const x = b.x + c * (K.FIND_W + K.FIND_GAP), fy = y + (i - c * rows) * K.FIND_PITCH + 3;
-        sprite(o.art, `find-${FIND_ART[f.k]}`, x, fy, 8, 8);
-        run(o.text, f.word, x + 11, fy, 'pale');
-        runRight(o.text, String(f.n), x + K.FIND_W, fy, 'gold');
-        o.strings.push(f.word, String(f.n));
+        const c = Math.floor(i / rows);
+        const x = c === q.findCols - 1 ? b.x + b.w - fw : b.x + c * (fw + K.FIND_GAP), fy = y + (i - c * rows) * K.ROW;
+        icon(o, 'quiet', `find-${FIND_ART[f.k]}`, x, fy, 8, 8);
+        txt(o, 'quiet', f.word, x + 8 + K.ICON_GAP, fy, 'pale', NARROW);
+        txtRight(o, 'quiet', String(f.n), x + fw, fy, 'gold');
     });
 }
 
@@ -379,23 +462,18 @@ function drawTabs(p, page, o) {
     for (const t of p.tabs) {
         const sel = t.id === page;
         if (sel) gradient(o.base, t.x, t.y, t.w, t.h, T.title, TITLE_STEPS);
-        run(o.text, t.label, t.x + Math.floor((t.w - 39) / 2), t.y + 3, sel ? 'blue' : 'quiet');
-        o.strings.push(t.label);
+        txt(o, 'tabs', t.label, t.x + Math.floor((t.w - runW(t.label)) / 2), t.y + 3, sel ? 'blue' : 'quiet');
     }
 }
 
 function drawStatic(p, m, page) {
-    const o = { base: [], art: [], text: [], strings: [] };
+    const o = { base: [], art: [], text: [], strings: [], runs: [], marks: [] };
     drawHud(p, m, o);
-    if (m.tired != null) {
-        run(o.text, 'Tired', p.day.tired.x, p.day.tired.y, 'pale');
-        o.strings.push('Tired');
-    }
-    drawRuler(p, o);
+    drawDay(p, m, o);
     const showItems = p.form !== 'pages' || page === 'items';
     const showFound = p.form !== 'pages' || page === 'found';
     if (showItems) drawWindow(p, m, o);
-    if (showFound) drawQuiet(p.quiet, p.quietForm, m, o);
+    if (showFound) drawQuiet(p, m, o);
     if (p.form === 'pages') drawTabs(p, page, o);
     return o;
 }
@@ -408,12 +486,12 @@ function drawLive(p, m, mo) {
         const hp = m.hp[1] > 0 ? Math.round(47 * clamp(m.hp[0] / m.hp[1], 0, 1)) : 0;
         const bp = m.bp[1] > 0 ? Math.round(47 * clamp(m.bp[0] / m.bp[1], 0, 1)) : 0;
         bar(out, L.x + 43, L.y + 21, 49, [[hp, T.hp], [47 - hp, T.miss]]);
-        bar(out, L.x + 43, L.y + 27, 49, [[bp, T.bp], [47 - bp, T.frame]]);
+        bar(out, L.x + 43, L.y + 27, 49, [[bp, T.bp], [47 - bp, T.well]]);   // BP's empty part on black (r2, defect 8)
     }
     if (mo.tired != null) {
-        const g = p.day.gauge, len = Math.round(47 * mo.tired);
-        bar(out, g.x, g.y, 49, [[len, mo.tired >= 0.7 ? T.miss : T.tired], [47 - len, T.well]]);
-        out.push({ x: g.x + 1 + Math.round(47 * 0.7), y: g.y, w: 1, h: 4, c: col(T.frame) });  // the 70 % notch
+        const g = p.day.gauge, n = g.w - 2, len = Math.round(n * mo.tired);
+        bar(out, g.x, g.y, g.w, [[len, mo.tired >= 0.7 ? T.miss : T.tired], [n - len, T.well]]);
+        out.push({ x: g.x + 1 + Math.round(n * 0.7), y: g.y, w: 1, h: 4, c: col(T.frame) });  // the 70 % notch
     }
     const r = p.day.ruler, P = p.pitch;
     for (let hr = 1; hr < 24; hr++) {
@@ -421,8 +499,9 @@ function drawLive(p, m, mo) {
         out.push({ x: r.x + hr * P, y: r.y + (long ? 2 : 4), w: 1, h: long ? 4 : 2, c: col(mo.ticksLit ? T.flash : T.gold[0]) });
     }
     if (p.form !== 'pages' || mo.page === 'items') {
+        const W0 = p.wells;
         for (const i of mo.wells) {
-            const x = p.window.x + 8 + (i % 6) * 20, y = p.window.y + 21 + Math.floor(i / 6) * 24;
+            const x = W0.x + (i % 6) * W0.pitch, y = W0.y + Math.floor(i / 6) * W0.pitch;
             for (const e of [[x, y, 18, 1], [x, y + 17, 18, 1], [x, y, 1, 18], [x + 17, y, 1, 18]])
                 out.push({ x: e[0], y: e[1], w: e[2], h: e[3], c: col(T.rim) });
         }
@@ -430,6 +509,7 @@ function drawLive(p, m, mo) {
     return out;
 }
 
+// The marker steps with the clock: 15 game minutes are 3 native px at the Thor's pitch of 12.
 const markerX = (p, min) => Math.min(24 * p.pitch - 1, Math.floor(min * p.pitch / 60));
 
 // ---- Motion (§8, docs/DIRECTION.md): every move is a function of env.t ---------------------
@@ -509,7 +589,7 @@ function tick(state, env) {
     else if (mem.discAt == null) mem.discAt = t;
     const stale = mem.discAt != null && t - mem.discAt >= K.STALE_S;
 
-    const p = plan(env.w, env.h);
+    const p = plan(env.w, env.h, true, content(m));
     const key = `${size}|${mem.page}|${JSON.stringify(m)}`;
     if (mem.cache.key !== key) mem.cache = { key, o: drawStatic(p, m, mem.page) };
     const o = mem.cache.o;
@@ -536,14 +616,14 @@ const clockText = min => `${two(Math.floor(min / 60))}:${two(min % 60)}`;
 
 // For tests (node): the visible strings at rest, and the drawing, for one state and size.
 function inspect(state, w, h, page = 'items') {
-    const p = plan(w, h), m = model(state), o = drawStatic(p, m, page);
+    const m = model(state), p = plan(w, h, true, content(m)), o = drawStatic(p, m, page);
     const clock = m.min == null ? '--:--' : clockText(m.min);
     return { plan: p, model: m, strings: [clock, ...o.strings], static: o };
 }
 const palette = () => [
     ...Array.from({ length: FILL_STEPS }, (_, i) => band(T.fill, i, FILL_STEPS)),
     ...Array.from({ length: TITLE_STEPS }, (_, i) => band(T.title, i, TITLE_STEPS)),
-    T.hp, T.miss, T.bp, T.frame, ...T.gold, T.rivet, T.well, T.rim, T.rimIn, T.slot, T.tired, T.flash, T.spoil,
+    T.hp, T.miss, T.bp, T.frame, ...T.gold, T.rivet, T.well, T.rim, T.rimIn, T.slot, T.tired, T.flash,
 ];
 
-if (typeof module !== 'undefined') module.exports = { plan, model, tick, on, reset, inspect, palette, K, T, markerX };
+if (typeof module !== 'undefined') module.exports = { plan, model, content, tick, on, reset, inspect, palette, K, T, REF, markerX, runW, RIGHT, CLOCK_LEAD };

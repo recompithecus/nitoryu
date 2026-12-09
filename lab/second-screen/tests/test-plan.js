@@ -2,7 +2,7 @@
 // Run on aka: tools/aka.sh tests/run-plan.sh. Prints one line per size; exits 1 on a failure.
 // Sizes: every size in §5, the capture ladder, and 1 px either side of each switch of S, form
 // or ladder step found by scanning widths and heights.
-const { plan, inspect, K } = require('../view/logic.js');
+const { plan, inspect, model, content, K, RIGHT, CLOCK_LEAD } = require('../view/logic.js');
 const fs = require('fs');
 const path = require('path');
 
@@ -38,17 +38,19 @@ for (const l of lines) {
 }
 
 let floor = 0;
-function checkPlan(w, h, hud) {
-    const p = plan(w, h, hud);
-    const tag = `${w}x${h}${hud ? '' : ' (no HUD)'}`;
+const EMPTY_AND_ONE = [{ perish: 0, finds: 0, equipped: false, others: 0 }, { perish: 3, finds: 1, equipped: true, others: 0 },
+    { perish: 12, finds: 5, equipped: false, others: 5 }];
+function checkPlan(w, h, hud, c, name = '') {
+    const p = plan(w, h, hud, c);
+    const tag = `${w}x${h}${hud ? '' : ' (no HUD)'}${name ? ' ' + name : ''}`;
     if (p.cut) { floor++; return p; }   // below the floor: nothing can fit at S = 1 (logic.js)
     check(Number.isInteger(p.S) && p.S >= 1, `${tag}: integer S`);
     check(p.W === Math.floor(w / p.S) && p.H === Math.floor(h / p.S), `${tag}: canvas is the window at S`);
     check(p.ox >= 0 && p.oy >= 0 && p.ox + p.W * p.S <= w && p.oy + p.H * p.S <= h, `${tag}: canvas inside the window`);
-    const groups = { hudL: p.hudL, hudR: p.hudR, day: p.day.box, window: p.window, quiet: p.quiet };
+    const groups = { hudL: p.hudL, hudR: p.hudR, day: p.day.box, window: p.window, quiet: p.quietL.rows ? p.quiet : null };
     for (const t of p.tabs) groups['tab-' + t.id] = t;
     for (const [k, b] of Object.entries(groups)) {
-        if (!b) { check(!hud && k.startsWith('hud'), `${tag}: ${k} missing`); continue; }
+        if (!b) { check((!hud && k.startsWith('hud')) || k === 'quiet', `${tag}: ${k} missing`); continue; }
         check(inside(b, p.W, p.H), `${tag}: ${k} inside the canvas ${JSON.stringify(b)}`);
         check(whole(b), `${tag}: ${k} on the native grid`);
     }
@@ -68,7 +70,21 @@ function checkPlan(w, h, hud) {
         for (const t of p.tabs) check(t.hit.h * p.S >= K.HIT && inside(t.hit, p.W, p.H), `${tag}: tab ${t.id} hit area`);
         check(!overlap(p.tabs[0].hit, p.tabs[1].hit), `${tag}: tab hit areas overlap`);
     } else check(p.tabs.length === 0 && p.window && p.quiet, `${tag}: every block inline`);
-    check(JSON.stringify(plan(w, h, hud)) === JSON.stringify(p), `${tag}: plan is pure`);
+    // The vertical rule (critique r2, defect 1): the last tier ends `margin` (1..11) above the
+    // bottom edge, at 11 while the gaps can stay at 8 or more; every tier gap is 8 or more.
+    const lastBottom = Math.max(...(p.form === 'strip' ? [p.quiet.y + p.quiet.h] :
+        [p.window.y + p.window.h, p.quietL.rows ? p.quiet.y + p.quiet.h : 0]));
+    if (p.G !== 2) {
+        check(p.margin >= K.MARGIN_MIN && p.margin <= K.MARGIN && lastBottom === p.H - p.margin, `${tag}: last tier ends ${p.H - lastBottom} above the edge (margin ${p.margin})`);
+        const q = p.quietL.rows ? p.quiet : null;
+        const tiers = ({ row: [p.hudL, p.day.box, p.window], stack: [p.hudR, p.day.box, p.window, q],
+            pages: [p.hudR, p.day.box, p.tabs[0]], strip: [p.day.box, q] })[p.form].filter(Boolean);
+        for (let i = 1; i < tiers.length; i++) {
+            const gap = tiers[i].y - (tiers[i - 1].y + tiers[i - 1].h);
+            check(gap >= K.GAP, `${tag}: tier gap ${i} is ${gap}`);
+        }
+    }
+    check(JSON.stringify(plan(w, h, hud, c)) === JSON.stringify(p), `${tag}: plan is pure`);
     return p;
 }
 
@@ -92,13 +108,31 @@ function checkDrawing(w, h, name, state) {
 for (const [w, h] of [...sizes.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
     const p = checkPlan(w, h, true);
     checkPlan(w, h, false);
+    for (const c of EMPTY_AND_ONE) checkPlan(w, h, true, c, JSON.stringify(c));
     console.log(`${w}x${h}: ${p.cut ? 'below the floor, ' : ''}S ${p.S} ${p.W}x${p.H} ${p.form} clock ${p.m}x pitch ${p.pitch} tired ${p.inline ? 'inline' : 'own row'}`);
 }
 const states = JSON.parse(fs.readFileSync(process.env.STATES, 'utf8'));
 for (const [w, h] of [...SECTION5, ...LADDER]) {
     check(!plan(w, h).cut, `${w}x${h}: a target size is below the floor`);
-    for (const [name, st] of Object.entries(states)) checkDrawing(w, h, name, st);
+    const ref = sig(plan(w, h));
+    for (const [name, st] of Object.entries(states)) {
+        checkDrawing(w, h, name, st);
+        const c = content(model(st));
+        checkPlan(w, h, true, c, name);
+        // The hero and the form come from the size alone: the content never changes them.
+        check(sig(plan(w, h, true, c)) === ref, `${w}x${h} ${name}: S, form or clock change with the content`);
+    }
 }
+// The 8 px face's glyph extents and the clock's lead columns match the font script.
+const font = JSON.parse(fs.readFileSync(path.join(__dirname, '../view/art/font.json'), 'utf8'));
+for (const [ch, r] of Object.entries(font.caps_right)) check(RIGHT(ch) === r, `font: ${ch} ends at ${r}, logic says ${RIGHT(ch)}`);
+check(RIGHT('a') === 6 && RIGHT('9') === 6, 'font: lower case and digits end at column 6');
+for (const [ch, l] of Object.entries(font.clock_lead)) if (ch !== ':') check((CLOCK_LEAD[ch] ?? 0) === l, `clock: ${ch} lead ${l}`);
+// The targets of the round-2 review (UI-CRITIQUE.md): the Thor at 6x, the ideal tiers in place.
+const thor = plan(1240, 1080, true, content(model(states.ideal)));
+check(thor.m === 6 && thor.day.clock.y === 75 && thor.day.ruler.y === 117 && thor.window.y === 168 && thor.window.h === 91
+      && thor.quiet.x === 161 && thor.day.clock.x === 11 && thor.day.ruler.x + thor.day.ruler.w === 299,
+      `Thor ideal: m ${thor.m}, clock y ${thor.day.clock.y}, ruler y ${thor.day.ruler.y}, window ${JSON.stringify(thor.window)}`);
 console.log(`${sizes.size} sizes (${switches} switches, each at -1/0/+1 px; ${floor} plans below the floor), drawings of ${Object.keys(states).length} states`);
 console.log(fail ? `${fail} failure(s)` : 'all sizes pass');
 process.exit(fail ? 1 : 0);
