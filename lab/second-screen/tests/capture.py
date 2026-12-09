@@ -7,6 +7,8 @@ Usage: tests/capture.py stills [case ...]   -> out/stills/<case>.png
        tests/capture.py take                -> out/take/take-1240x1080.{mp4,gif}, filmstrip
        tests/capture.py reduced             -> out/take/reduced-1240x1080.mp4 (MOTION = false)
 A still freezes the feed at one second of a session, so every render is the same each run.
+No pointer: Xvfb runs with -nocursor and the take's x11grab with -draw_mouse 0 (ffmpeg draws
+the server's cursor image itself otherwise).
 The mock-up holds no game data: the feed is invented and the art is script-drawn."""
 import os
 import re
@@ -146,7 +148,7 @@ def record(name, view, feed_args, seconds, w=1240, h=1080):
          stage(view, feed_args, Path(d)) as (run, win, env):
         run('xdotool', 'windowsize', '--sync', win, str(w), str(h))
         time.sleep(.5)
-        sp.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'x11grab', '-framerate', '30',
+        sp.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'x11grab', '-draw_mouse', '0', '-framerate', '30',
                 '-video_size', f'{w}x{h}', '-i', env['DISPLAY'] + '+0,0', '-t', str(seconds),
                 '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', str(mp4)], env=env, check=True)
     gif = mp4.with_suffix('.gif')
