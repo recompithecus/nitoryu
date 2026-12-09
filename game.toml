@@ -36,6 +36,11 @@ bios_config = "psxrecomp/bios/SCPH1001.toml"
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
+# Trusted mod entry hook; it runs only while the mod plan activates its
+# plugin (docs/MOD_PACKAGES.md). 0x80021174: the object screen-window
+# visibility test in the main EXE, widened by the widescreen plugin
+# (bfm.widescreen).
+mod_function_entry_funcs = ["0x80021174"]
 
 [runtime]
 window_title = "Brave Fencer Musashi Recompiled"
@@ -50,6 +55,41 @@ aspect_ratio = "4:3"
 
 [controller]
 default_mode = "digital"
+
+# Widescreen (Hor+), owned by the default-off mod package
+# brave-fencer-musashi.enhancement.widescreen (src/mods/bfm_widescreen_plugin.c).
+# Every key here is inert while the display aspect is 4:3, so with the
+# package off the game runs the original 4:3 path.
+[widescreen]
+# Native-wide: the projection is unchanged and the GPU draws the extra
+# columns into a wider surface, so characters and the HUD keep their shape.
+native_wide = true
+# The game draws its world with the GTE; a frame that projects vertices is a
+# gameplay frame and presents wide. Frames without projection (title cards,
+# save screens) and movies stay 4:3 with side bars.
+gte_game_mode = true
+
+# Terrain block screen-X rejects in the field overlays' terrain renderers (not
+# in the main EXE). For each map block the renderer projects its corners,
+# then rejects the block when the rightmost corner is left of the screen
+# (slti ...,-0xA0) or the leftmost corner is right of it (slti ...,0xA1).
+# While widened each bound moves out by the live margin; identity at 4:3. An
+# overlay that holds other words at these addresses stays vanilla.
+#  - Chapter 1 forest overlay, renderer 0x8017C974: five block kinds, each
+#    with slti v0,a2,-0xA0 twice (once in a branch delay slot) and
+#    slti v0,t0,0xA1.
+#  - Castle overlay (the opening: Allucaneet Palace), renderer 0x8017BEBC:
+#    five block kinds, slti v0,v0,-0xA0 and slti v0,v0,0xA1.
+[widescreen.cull]
+slti_lower_sites = [
+  "0x8017CDA4", "0x8017CDAC", "0x8017D02C", "0x8017D034", "0x8017D1A0",
+  "0x8017D1A8", "0x8017D42C", "0x8017D434", "0x8017D5F4", "0x8017D5FC",
+  "0x8017C204", "0x8017C4B8", "0x8017C678", "0x8017C94C", "0x8017CBBC",
+]
+slti_sites = [
+  "0x8017CDB4", "0x8017D03C", "0x8017D1B0", "0x8017D43C", "0x8017D604",
+  "0x8017C214", "0x8017C4C8", "0x8017C688", "0x8017C95C", "0x8017CBCC",
+]
 
 # Online mount gate: digests + track count + optional TOC fingerprint
 # (see docs/NETPLAY.md).
