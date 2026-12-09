@@ -28,6 +28,8 @@ psxrecomp_add_game_runtime(psx-runtime
     WINDOW_TITLE "Brave Fencer Musashi Recompiled"
     DEFAULT_GAME_CONFIG_PATH "game.toml"
     MAX_PLAYERS 1
+    # Hook flavor (-DPSX_PGXP=1, overlay flavor 2): PGXP tracks the GTE's SXY through mfc2/sw/lw/sw, not only swc2.
+    PGXP
     # LAUNCHER_BOXART "${CMAKE_CURRENT_SOURCE_DIR}/launcher_assets/img/boxart.tga"
     APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/psxrecomp.ico"
     GEN_MARKER "generated/SLUS_007.26_dispatch.c"
