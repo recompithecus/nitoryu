@@ -11,6 +11,12 @@ were not reached in the time box (see EVIDENCE.md, "How far the run got").
 - Build: `recompithecus/nitoryu` fc0bb86 (= 52ca4d6, the base of `lab/second-screen`, plus docs only),
   psxrecomp 578bd3b, `-DPSX_DEBUG_TOOLS=ON`, Release, built on unzen in
   `~/build/musashi-truth/work/stage.6E7dEb` (CMake cache: `PSX_DEBUG_TOOLS:BOOL=ON`).
+- Device build (Simon's Thor, not read live here): `/nix/store/2dhs79sks78c7qlbv3hg8myxqrk7g3j3-bfm-engine-0-unstable-2026-12-09/libexec/Brave_Fencer_Musashi_Recompiled`.
+  Its quick save state (written 08:39 on the device, copied to unzen as
+  `saves/from-thor-20261210-0935/scph1001/state_80010000_quick.pst`, sha256 `2f75392f…36af3c5`)
+  has the same `BXSP` header (version 0x11) as this build's states and loads in this build (receipt
+  `last_ok 1`). The addresses are the game's (PS1 RAM), so they hold on both builds; this was not
+  read on the device.
 - Reads: the debug TCP server's `read_ram` only (`tools/truth/ram.py`, `tools/truth/drive.py`).
   No `write_ram` was sent. Input went only to this stage's own headless runs.
 - PS1 addresses hold in the recomp: `read_ram 0x80072DFC` returns `BASLUS-00726MUSASHI`, the game's
@@ -33,9 +39,9 @@ were not reached in the time box (see EVIDENCE.md, "How far the run got").
 | location (context) | `0x800B9A08` | u16 | area id | 0 before the game; 0x3005 opening story; 0x3006 opening castle save; 0x3008 tutorial forest; demos 0x301C, 0x303B, 0x302D, 0x3050 | verified as an area id (changes with the area); names beyond these unknown |
 | `hp[0]` | `0x80078EB4` | u16 | HP now | play, forest enemy hits: 150 → 135 → 120 (HUD "HP: 120/150"); pit falls −15 each; at 0 the tutorial respawns Musashi at the forest start with 150. Demo 1: 250 → 238 | verified |
 | `hp[1]` | `0x80078EB2` | u16 | HP max | stays 150 through every hit in play; 150 (new game) ↔ 250 (demo saves) at each demo start and end | verified |
-| `bp[0]` | `0x80078EB8` | u16 | BP now | demo 2 (loc 0x303B): 250 → 246 (f7645) → 242 (f8447) → 238 (f8691), max unchanged. Play: 150, HUD "BP: 150/150"; it did not drain in about an hour of forest play | verified (demo) |
+| `bp[0]` | `0x80078EB8` | u16 | BP now | demo 2 (loc 0x303B): 250 → 246 (f7645) → 242 (f8447) → 238 (f8691), max unchanged. Play: 150, HUD "BP: 150/150"; it did not drain in about an hour of forest play. Simon's device state: 138/150 (HUD "BP: 138/150"); what spent it is unknown (R1 dash, Fusion throw, Square and the other buttons spend none) | verified (demo) |
 | `bp[1]` | `0x80078EB6` | u16 | BP max | stays 250 while BP now falls in demo 2; 150 ↔ 250 at demo start and end | verified (demo) |
-| `drans` | `0x80078E8C` | u32 | Drans ÷ 10 | play: 100 and the HUD shows "1000". Demo 1: 100 → 101 (f3101) → 104 (f3172) → 105 (f3219) → 155 (f4399), so 1000 → 1550 Drans | verified (demo) |
+| `drans` | `0x80078E8C` | u32 | Drans ÷ 10 | play: 100 and the HUD shows "1000"; Simon's device state: 195, HUD "1950". Demo 1: 100 → 101 (f3101) → 104 (f3172) → 105 (f3219) → 155 (f4399), so 1000 → 1550 Drans | verified (demo) |
 | `clock.day` | `0x80078EAC` | u16 | day number | 1 in every state reached; HUD "Day: 1" | partial |
 | `clock.dow` | `0x80078EBA` | u8 | weekday, 0 = Mon | 0 in every state; HUD "1 Mon" | partial |
 | `clock.min` | `0x80078E92` | u16 | minutes since midnight (lead) | 510 (= 8:30) in play and three demos, 0 in demo 1; the hour byte below agrees (510 // 60 = 8). AP-World writes 540 here as "clock to 9am". Never moved: the clock is stopped in the forest and the demos | partial |

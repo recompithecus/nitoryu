@@ -14,7 +14,7 @@ Build: nitoryu fc0bb86, psxrecomp 578bd3b, `PSX_DEBUG_TOOLS=ON` (see ADDRESSES.m
 | 15-minute clock steps | The clock never moved | unknown |
 | Pause-menu pages | In the forest, Start opens one box only: CONFIG, a list of settings rows with left/right option arrows (one row reads `Sound`). No Items, Sword, Level or Fusion page opens there. The full sub-menu (castle hub) was not reached | partly known; learned-Fusion list unknown |
 | Portrait states | Only the normal portrait was seen (round face, right end of the lower-right block). Sleepy, asleep and poisoned were not reached | unknown |
-| HP drop and flash (§14.4), window fill (§14.5), BP below max colour (§14.6) | Not captured (no frame-rate video was made; BP never fell below max in play) | unknown |
+| HP drop and flash (§14.4), window fill (§14.5), BP below max colour (§14.6) | Not captured (no frame-rate video). BP below max does occur in play (Simon's state: `BP: 138/150`), but the empty part's colour was not isolated | unknown |
 
 ## HUD in field play (tutorial forest)
 
@@ -64,6 +64,18 @@ From a cold boot to the first control, sampled about every 6 frames (`20261210-1
   glyph as "O". In this build only Square started the throw, so the glyph is probably □: inferred.) Pictures `m3`, `m4`, `q1`…`q5`, `stuck3`.
 - The throw never hit the tutorial enemy in 30+ scripted tries, so no skill was assimilated.
 
+## Simon's device save state
+
+- `saves/from-thor-20261210-0935/scph1001/state_80010000_quick.pst` (device build `bfm-engine-0-unstable-2026-12-09`)
+  loads in this build. It is in the tutorial forest too: area 0x3008, position Z −299 (behind this
+  run's farthest point, Z 1618), HP 140/150, BP 138/150, Drans 1950, Day 1 Mon, clock 8:30 and
+  stopped, empty bag, tiredness 0. So it does not reach any new field.
+- It gives one §14 item: BP below its maximum happens in normal play (HUD `BP: 138/150`). The
+  colour of the gauge's empty part is still not settled; a crop comparison against a full-BP picture
+  (`20261210-163718-live/thor1.png` vs `20261210-152948-live/hud1.png`) mixes the HP change and a
+  different background, so it proves nothing.
+- From it the scripted play reached Z 197 and stalled (`saves/thor-adv`, `saves/thor-base`).
+
 ## How far the run got
 
 - About 2 h 40 min of scripted play from the `forest-start` test save, steered by the player position
@@ -78,5 +90,6 @@ From a cold boot to the first control, sampled about every 6 frames (`20261210-1
 Recomp savestates (`.pst` + `.slot` + reference `.png`), all build fc0bb86: `forest-hit` (HP 120),
 `forest-2` (forest start), `forest-pit` (before the stream), `forest-across` (at the stream bank,
 not across), `adv` (top of the forest at the assimilation dialog), `asm-hint` (hint box shown),
-`asm-ready` (hint closed, ready to throw). No game-own memory-card save was made (no save point in
+`asm-ready` (hint closed, ready to throw), `thor-quick` (Simon's device state, copied into slot 8),
+`thor-base`, `thor-adv` (from it). No game-own memory-card save was made (no save point in
 reach).

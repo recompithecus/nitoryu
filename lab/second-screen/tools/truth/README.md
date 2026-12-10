@@ -10,6 +10,7 @@ No script sends `write_ram`. Pictures, RAM dumps and saves they make stay on unz
 | `truth.sh` | run the copied harness with this stage's folders: `build`, `wait`, `run PLAN [--env K=V]` |
 | `ram.py` | `fields`, `snap`, `bytes`, `watch` (scene sampler), `diff`, `segments` |
 | `drive.py` | interactive probe of a `live` run: pad holds, fields, OCR, sketches, savestates, RAM diffs, `goto`/`advance` steering by the player position |
+| `cmpregion.sh` | where two pictures differ inside one crop (character grid and colours), made on unzen |
 | `ocr.sh`, `sketch.sh` | words and a coarse character sketch of a picture, made on unzen |
 | `plans/survey.sh` | boot, title, identity string, forest save, fields over time |
 | `plans/scenes.sh` | cold boot to first control with the scene sampler |
