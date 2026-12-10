@@ -194,3 +194,16 @@ check-look: exit 0; `out/look/report.md` on aka.
    `ideal-thor` and `page27-beside` (opinion: it may be too quiet).
 2. The `Fusion >` row's only hint of a tap is `>` (the spec names this cost).
 3. Nothing was seen on the Thor (still open).
+
+# Round 5 review fixes (UI-CRITIQUE.md "Round 5 (direction review)", fixes 1-3)
+
+| Fix | Where | Result |
+|---|---|---|
+| 1 The strip page | `capture.py stills`: a still with a tap gets its own session (the size is in the group key) | `page27-strip` and `page12-strip` now show the page: `Fusion:` at x 138, y 55; `Antidote` (pale) ends line 1 of `page27-strip`. A21 adds, on the pixels: each `page*` still differs from its closed twin inside the page box, and the box's first ink row and column are the page's top and left with `Fusion:` in `ink.pale` (`#f0f0f8` px) on them; and departure 8 (rejected): in every still with the `Fusion >` row, the word's first column and row and the count's and `>`'s last column stand where the drawing list puts them |
+| 2 The chevron | `drawQuiet`; the row's runs and a `chevron` mark in their own block `fusionrow` | `Fusion`, the count, then `>` in `ink.pale`, right-aligned on the finds column's end: 480 `>` x 146–151, count ends x 139; strip `>` x 372–377, count ends x 365. The tap target is unchanged. The one exemption from the counts' column: test-plan checks the row's count 6 empty columns before `>` instead. A19: the chevron needs `Fusion` on its row |
+| 3 Standby row | `DIRECTION.md` (both standby rows); `strips.py` | "frozen for 1 s, then the clock quiet and `Standby` in one cut"; `strip-standby` now 43.8–45.4 s (48 cells), past the hold |
+| 4 | — | no change (the direction's ruling) |
+
+Re-rendered: the 36 stills not at 1240×1080 (the Thor stills, the take and the reduced clip do
+not draw the row; the Thor take was re-cut for the filmstrips, and only `strip-standby` changed).
+19 files in `docs/mockup/` changed.

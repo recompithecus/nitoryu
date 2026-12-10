@@ -135,6 +135,14 @@ function checkDrawing(w, h, name, state) {
             if (r.s === 'Lumina:') check(r.x === g.scrolls[0], `${w}x${h} ${name}: Lumina: at x ${r.x}`);
             if (/^\d+$/.test(r.s)) check(ends.has(r.x + r.w), `${w}x${h} ${name}: count ${r.s} ends at ${r.x + r.w}`);
         }
+        // The `Fusion >` row (r5 review, finding 2): `>` ends on a finds column's end; the count
+        // ends 6 empty columns before the `>` (the one exemption from the counts' column).
+        const fr = o.runs.filter(x => x.block === 'fusionrow');
+        if (fr.length) {
+            const chev = fr.find(x => x.s === '>'), cnt = fr.find(x => /^\d+$/.test(x.s)), word = fr.find(x => x.s === 'Fusion');
+            check(chev && cnt && word && ends.has(chev.x + chev.w) && cnt.x + cnt.w === chev.x - 6 && cnt.y === chev.y && word.y === chev.y,
+                  `${w}x${h} ${name}: Fusion row ${JSON.stringify(fr)}`);
+        }
         if (p.hudR) {
             const [label, value] = o.runs.filter(x => x.block === 'hudR' && x.y === p.hudR.y + 32);
             check(label.s === 'Day:' && value.x + value.w - 2 === p.hudR.x + 80 && value.x - (label.x + label.w) >= K.DAY_GAP,

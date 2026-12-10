@@ -66,7 +66,7 @@ def main():
             ('hp', 37.0 - .1, .4, lambda p: p['hudL'], 2, 30),
             ('tired70', 24.0 - .1, .4, lambda p: p['day']['gauge'], 12, 30),
             ('marker', 29.0, 3.0, lambda p: p['day']['ruler'], 4, 10),
-            ('standby', 44.0 - .2, .8, None, 0, 30),
+            ('standby', 44.0 - .2, 1.6, None, 0, 30),   # past the 1 s hold (r5 review, finding 3)
             # round 5: the change ring (a count on its own; a skill in the middle of the list) and the
             # standby hold (1 s, then the quiet clock and `Standby`; a standby under 1 s changes nothing)
             ('ring', 13.0 - .1, .4, lambda p: p['quiet'], 3, 30),

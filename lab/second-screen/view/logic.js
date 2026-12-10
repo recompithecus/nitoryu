@@ -260,11 +260,16 @@ function drawQuiet(p, m, o) {
     });
     // The `Fusion >` count row (critique r5, item 3), last: off the row form the names are one
     // tap away. The icon cell stays empty; the whole row is the tap target, K.HIT tall at least.
+    // The chevron is the row's trailing mark (r5 review, finding 2): `>` in ink.pale on the finds
+    // column's end, the count ending 6 empty columns before it. The row is a control, not a find:
+    // its own block, so its count's different end is the one exemption from the counts' column.
     if (q.count) {
         const [x, fy] = at(m.finds.length), wx = x + 8 + K.ICON_GAP;
-        txt(o, 'quiet', 'Fusion', wx, fy, 'pale', NARROW);
-        txt(o, 'quiet', '>', wx + 7 * NARROW, fy, 'quiet', NARROW);
-        txtRight(o, 'quiet', String(m.skills.length), x + g.fw, fy, 'gold');
+        const chevX = x + g.fw - runW('>', NARROW);
+        txt(o, 'fusionrow', 'Fusion', wx, fy, 'pale', NARROW);
+        txtRight(o, 'fusionrow', String(m.skills.length), chevX - 6, fy, 'gold');
+        txt(o, 'fusionrow', '>', chevX, fy, 'pale', NARROW);
+        mark(o, 'fusionrow', 'chevron', box(chevX, fy, runW('>', NARROW), 8));
         o.units.fusionrow = box(wx, fy, x + g.fw - wx, 8);
         const hh = Math.max(K.ROW, Math.ceil(K.HIT / p.S));
         o.hits.push({ id: 'fusion', ...box(x, clamp(fy + 4 - Math.floor(hh / 2), 0, p.H - hh), g.fw, hh) });

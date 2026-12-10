@@ -19,7 +19,7 @@ the same on every run; `MOTION = false` gives end states (reduced motion).
 | Clock and now marker | clock | every 15 game minutes (the game's clock jumps 15 minutes at a time) | the clock's digits; the marker's x | +15 min; +3 native px at the Thor's pitch of 12 | 0 | cut | — |
 | Tiers | — | never: the positions are constant over the take | — | — | — | — | — |
 | Window height | answers a game event | a perishable food comes or goes (caption rows, up to the frame's `k_max`) | the window's bottom edge, into black kept for it | old → new, 14 native px a row | 0 | cut | — |
-| Standby | scene | `scene` is not field | nothing; the values freeze | — | — | — | — |
+| Standby | scene | `scene` is not field | the values freeze; after 1 s the clock turns quiet and `Standby` shows (the round-5 rows below) | — | — | — | — |
 | Night span (round 5) | — | none: a constant | — | — | — | — | — |
 | Standby, enter (round 5) | state | `scene` has been standby for 1000 ms | clock ink; the `Standby` word (Thor, strip) | `ink.pale` → `ink.quiet`; absent → shown | 1000 ms after the first standby line | cut | — |
 | Standby, exit (round 5) | state | the first field line | the same | back | 0 | cut | — |
@@ -57,7 +57,7 @@ The take starts 0.73 s after the feed; the times below are take seconds.
 | Clock and marker step | +15 min, +3 px, cut | 57 steps at rest, every one a whole 15-minute jump (3 px), single cells | `strip-marker` | pass |
 | Tiers | never | 0 px: in all 1380 frames with the panel on screen, the clock's top (y 51) and first column (x 11), the tiredness unit (x 106, y 58), the ruler (y 75, x 11 to 298), the window's top (y 102, x 11), the quiet tier's first row (y 106, x 161), the Fusion tier's first row (y 221) and the HUD clusters' edges (x 4, x 305) equal `full-thor`'s (A21) | `strip-well` | pass |
 | Window height | cut | 1 cell at each caption change (16.27 s: 77 → 91 rows tall; 33.23 s: 91 → 77), the top fixed | `strip-well` | pass (counted in "at rest" below) |
-| Standby | frozen | no change after the entry frame | `strip-standby` | pass |
+| Standby | frozen for 1 s, then the clock quiet and `Standby` in one cut (see the round-5 rows) | at 44.0 s: frozen, then the clock quiet and `Standby` in one cut 30 cells after the first standby line (A12); nothing else changes (A22) | `strip-standby` (43.8–45.4 s) | pass |
 | At rest | no cell-to-cell change apart from the clock, marker and caption times | 32 cut changes outside them (round 5 adds the rings' and standby's cuts), none longer than one cell (each at a feed event) | (A12) | pass |
 | Change ring (round 5) | 2 | 2 or 3 cells for each of the 16 arrivals; 0 on the 4 units that only moved (A23) | `strip-ring`, `strip-skill` | pass within one cell |
 | Standby hold (round 5) | 30 cells, then a cut | 29 and 30 cells, then quiet in one cell; back to pale 0 cells after the field line; the 0.5 s standby changes nothing (A12) | `strip-standby-enter`, `strip-standby-short` | pass |

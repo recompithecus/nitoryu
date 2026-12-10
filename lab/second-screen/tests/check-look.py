@@ -779,17 +779,10 @@ def a21():
             out.append(f'{name} off: ' + ', '.join(f'{key} {g} (full {r})' for key, g, r in diff))
         elif absent:
             out.append(f'{name}: {", ".join(absent)} not measured (nothing drawn there, or under the now marker)')
-    for name, w, h, arr in renders():   # the Fusion page: its first row on the page's top (r5)
-        if not is_page(name):
-            continue
-        fp = plan_of(w, h)
-        _, nat = native(arr, fp)
-        pg = fp['page']
-        ys = np.nonzero(np.any(np.any(nat[pg['y'] - 4:pg['y'] + pg['h'], pg['x'] - 1:pg['x'] + pg['w'] + 1] != 0, axis=2), axis=1))[0]
-        top = int(ys.min()) + pg['y'] - 4 if len(ys) else None
-        n += 1
-        ok &= top == pg['y']
-        out.append(f'{name}: page first row {top} (page top {pg["y"]})')
+    pg_ok, pg_out = r5.pages_and_rows(sys.modules[__name__])   # r5 review: finding 1, departure 8
+    ok &= pg_ok
+    n += 1
+    out.extend(pg_out)
     mp4 = OUT / 'take/take-1240x1080.mp4'
     if not mp4.exists():
         return result('A21', False, f'no take at {mp4}')
@@ -853,7 +846,7 @@ def a19():
             cy = mk['y'] + mk['h'] / 2
             named = [r['s'] for r in v['runs'] if r['block'] == mk['block'] and r['page'] == mk['page']
                      and r['y'] < cy + 7 and r['y'] + r['h'] > cy - 7]
-            need = {'night span': 'Night?', 'tiredness gauge': 'Tired'}.get(mk['kind'])   # critique r5
+            need = {'night span': 'Night?', 'tiredness gauge': 'Tired', 'chevron': 'Fusion'}.get(mk['kind'])   # critique r5
             if not named or (need and need not in named):
                 bad.append(f'{key}: {mk["kind"]} at {mk["x"]},{mk["y"]}')
     ideal = INFO['views']['ideal@1240x1080']

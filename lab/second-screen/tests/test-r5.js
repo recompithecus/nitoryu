@@ -60,7 +60,7 @@ for (const [w, h] of SIZES) {
         const pg = inspect(states.full, w, h, 'items', true).static;
         const rows = new Set(pg.runs.filter(x => x.block === 'fusion').map(x => x.y));
         check(rows.size === full.rows && Math.min(...rows) === p.page.y, `${tag}: page rows ${rows.size}, first at ${Math.min(...rows)}`);
-        check(pg.hits.some(x => x.id === 'close') && !pg.runs.some(x => x.block === 'quiet'), `${tag}: page open shows the quiet tier or has no close target`);
+        check(pg.hits.some(x => x.id === 'close') && !pg.runs.some(x => x.block === 'quiet' || x.block === 'fusionrow'), `${tag}: page open shows the quiet tier or has no close target`);
     }
     if (TARGET[tag]) console.log(`${tag}: names ${full.rows} rows in ${room.h} (${tier ? 'tier' : 'page'}), subsets <= ${worst}; inline ${p.inline}; Standby ${d.standby ? d.standby.x : '-'}`);
 }

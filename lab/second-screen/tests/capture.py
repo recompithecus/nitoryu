@@ -156,8 +156,11 @@ def stills(names, view=LAB / 'view', out=OUT / 'stills'):
     for n in names or CASES:
         w, h, sess, s, *more = CASES[n]
         extra, settle = (more[0] if more else []), (more[1] if len(more) > 1 else 0.0)
-        groups.setdefault((sess, s, tuple(extra), settle, CLICK.get(n)), []).append((n, w, h))
-    for (sess, s, extra, settle, click), items in groups.items():
+        # A still that needs a tap gets its own session (r5 review, finding 1): a page opened at one
+        # size must not stay open, or take the next tap as `close`, at the next size.
+        click = CLICK.get(n)
+        groups.setdefault((sess, s, tuple(extra), settle, click, (w, h) if click else None), []).append((n, w, h))
+    for (sess, s, extra, settle, click, _), items in groups.items():
         with tempfile.TemporaryDirectory(prefix='musashi-cap-') as d, \
              stage(view, [str(sess), '--freeze', str(s), *extra], Path(d)) as (run, win, _):
             time.sleep(1.5)

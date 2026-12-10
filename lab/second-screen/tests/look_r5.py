@@ -243,3 +243,67 @@ def standby_timing(ck, frames, off):
             detail.append(f'standby {s0:.1f} s: pale {cells} cells, then quiet' + (f'; pale again {back} cells after the field line' if s1 is not None else ''))
         ok &= good
     return ok, '; '.join(detail)
+
+
+TWIN = {'page27': 'full', 'page12': 'skills12'}
+PALE = [(0xf0, 0xf0, 0xf8), (0xb8, 0xb8, 0xe0), (0x78, 0x78, 0xb8)]
+
+
+def _ink(nat):
+    return np.any(nat != 0, axis=2)
+
+
+def pages_and_rows(ck):
+    """For A21 (r5 review, finding 1 and departure 8), on the pixels:
+    - every `page*` still differs from its closed twin inside the page box, and the box holds
+      `Fusion:` in ink.pale on its first row: the first ink row on the page's top, the first ink
+      column on the page's left edge, and the pale band's top colour (#f0f0f8) in that word;
+    - in every still with the `Fusion >` row, the word's first ink column and row and the count's
+      and the `>`'s last ink column stand where the drawing list puts them."""
+    out, ok = [], True
+    for name, w, h, arr in ck.renders():
+        if not ck.is_page(name):
+            continue
+        kind, size = name.rsplit('-', 1)
+        closed = ck.still(f'{TWIN[kind]}-{size}')
+        fp = ck.plan_of(w, h)
+        pg = fp['page']
+        _, nat = ck.native(arr, fp)
+        box = (slice(pg['y'], pg['y'] + pg['h']), slice(pg['x'], pg['x'] + pg['w']))
+        differ = None
+        if closed is not None:
+            _, nc = ck.native(closed, fp)
+            differ = int(np.any(nat[box] != nc[box], axis=2).sum())
+        ink = _ink(nat[pg['y'] - 4:pg['y'] + pg['h'], pg['x'] - 1:pg['x'] + pg['w'] + 1])
+        ys, xs = np.nonzero(ink.any(axis=1))[0], np.nonzero(ink[:13].any(axis=0))[0]
+        top = int(ys.min()) + pg['y'] - 4 if len(ys) else None
+        left = int(xs.min()) + pg['x'] - 1 if len(xs) else None
+        word = nat[pg['y']:pg['y'] + 9, pg['x']:pg['x'] + 41].reshape(-1, 3)
+        pale = sum(1 for px in word if tuple(int(v) for v in px) == PALE[0])
+        good = bool(differ) and top == pg['y'] and left == pg['x'] and pale > 0
+        ok &= good
+        out.append(f'{name}: {differ} px differ from {TWIN[kind]}-{size} in the page box; first row {top}, '
+                   f'first column {left} (page {pg["x"]},{pg["y"]}); `Fusion:` {pale} #f0f0f8 px' + ('' if good else ' !'))
+    rows = 0
+    for name, k, w, h, arr in ck.framed_stills():
+        v = ck.INFO['views'][f'{ck.state_of(name)}@{w}x{h}']
+        fr = {r['s']: r for r in v['runs'] if r['block'] == 'fusionrow'}
+        if not fr:
+            continue
+        rows += 1
+        _, nat = ck.native(arr, ck.vplan(name, w, h))
+        bad = []
+        for s, r in fr.items():
+            band = _ink(nat[r['y'] - 1:r['y'] + 10, r['x'] - 1:r['x'] + r['w'] + 1])
+            ys, xs = np.nonzero(band.any(axis=1))[0], np.nonzero(band.any(axis=0))[0]
+            got = (int(xs.min()) + r['x'] - 1, int(xs.max()) + r['x'] - 1, int(ys.min()) + r['y'] - 1) if len(xs) else None
+            want = (r['x'], r['x'] + r['w'] - 1, r['y'])
+            first_only = s == 'Fusion'   # the word: its first column and row; the count and `>`: their last column
+            off = got is None or ((got[0] != want[0] or got[2] != want[2]) if first_only else got[1] != want[1])
+            if off:
+                bad.append(f'{s} {got} (want {want})')
+        ok &= not bad
+        if bad or name.startswith(('ideal', 'full')):
+            out.append(f'{name} Fusion row: ' + (', '.join(f'{s} {r["x"]}..{r["x"] + r["w"] - 1}' for s, r in fr.items()) if not bad else '! ' + '; '.join(bad)))
+    out.append(f'the Fusion > row measured on {rows} stills')
+    return ok, out
