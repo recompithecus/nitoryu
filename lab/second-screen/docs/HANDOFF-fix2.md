@@ -15,7 +15,8 @@ direction's document.
 - [x] 6. Capture: no pointer (Xvfb `-nocursor`, and x11grab `-draw_mouse 0`: ffmpeg draws the cursor itself otherwise)
 - [x] 7. Checks: A5, A6, A11 tightened; A16–A19 new; A15, A20 report "pending direction review"
 - [x] 8. 40 stills, take, reduced clip, 7 filmstrips; `docs/mockup/`; `DIRECTION.md` measured cells
-- [x] 9. test-plan and check-look on the final committed tree (results in the report to the parent)
+- [x] 9. test-plan and check-look on the final committed tree (`1182a64`): test-plan passes (342 sizes);
+  check-look: A1–A14 and A16–A19 pass, A15 and A20 pending direction review (`out/look/report.md` on aka)
 
 Re-run everything: see README "Run".
 
