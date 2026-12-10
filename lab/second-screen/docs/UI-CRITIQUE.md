@@ -1383,3 +1383,57 @@ first: the black under the window in `ideal-thor` is the room for the names stil
 The one grid, the single window, the words beside every mark and the frame that does not move.
 The held skill stays a quiet link to the HUD, not a cursor. Fix the strip page capture first; it
 is the only thing between this build and Simon.
+
+## Round 5b (A20 re-check)
+
+Reviewer: direction. Date: 2026-12-10. Commits reviewed: `be8fec8..260275e` (fixes in `98989ac`).
+Scope: only what changed. The 36 stills in `docs/mockup/` that are not 1240×1080 (every `-beside`
+and `-strip` state, with `page12-*` and `page27-*`) and `strip-standby`. I read copies under
+`~/.cache/r5b-*/`, not the repo paths. Nothing was seen on the Thor.
+
+### Verdict
+
+| Check | Result |
+|---|---|
+| A20 | **Pass.** The strip page is in the pixels, and every §11 and round-5 case now passes at the three target sizes. |
+| A15 | Pass stands (round 5). Nothing on the Thor changed. |
+
+### What I checked
+
+| Item | Still | What I saw | Result |
+|---|---|---|---|
+| Fix 1: strip page, 27 names | `page27-strip` | The page replaces the quiet tier. `Fusion:` pale on the tier's first row; 5 lines; `Antidote` pale and last on line 1 (departure 5). Window, HUD and day line unchanged. The longest line (`Rip-off … Acid`) stops before the `Night?` column's end | ✓ |
+| Fix 1: strip page, 12 names | `page12-strip` | 3 lines; `Rip-off` pale, not broken; `3-Way` and `B.O.` not broken | ✓ |
+| Fix 1: the page differs from its closed twin | `page12-strip` / `skills12-strip`, `page27-strip` / `full-strip` | `compare -metric AE` on screen px: 15153 and 29000 (was 0 and 0). At 2x that is 3788 and about 7250 native, as the handoff says | ✓ |
+| Fix 2: chevron at the row's end | `ideal-*`, `one-*`, `nobag-*`, `skills12-*`, `full-*`, `standby-*`, `sbnoclock-*` | `Fusion`, gold count, 6 empty columns, then `>` in `ink.pale` on the finds column's end, on both sizes. The `>` is the brightest mark at the row's end. The row now reads "opens", not "Fusion points at 5" | ✓ |
+| Fix 2: no row with 0 skills | `noclock-*`, `tired70-*`, `empty-*` | no row, no stray `>` | ✓ |
+| 480 page | `page12-beside`, `page27-beside` | as in round 5; `Antidote` ends line 2 | ✓ |
+| Fix 3: standby past the hold | `strip-standby` (48 cells) | 36 cells with the bright clock and no word, then the clock quiet and `Standby` in one cut; the last 12 cells hold. Nothing else moves | ✓ |
+| Frame | every `-beside` and `-strip` still | clock top, ruler, window top and the quiet tier's first row on the same rows in every state | ✓ |
+
+### Stress set, the cells that changed (A20)
+
+| Case | Thor | 480 column | Strip |
+|---|---|---|---|
+| Skills 12 | ✓ (unchanged) | `Fusion 12 >`; page 4 lines ✓ | `Fusion 12 >` ✓; page 3 lines ✓ |
+| Skills 27 | ✓ (unchanged) | `Fusion 27 >`; page 9 lines, `Antidote` ends line 2 ✓ | `Fusion 27 >` ✓; page 5 lines, `Antidote` ends line 1 ✓ |
+| Fusion page open | — | ✓ | window and HUD unchanged; finds hidden ✓ |
+| Standby after 1 s | ✓ | ✓ | ✓ (`strip-standby` now shows the cut) |
+
+Every other cell is as in the round 5 table.
+
+### Findings (none blocks)
+
+1. **P3. The open page shows no way back.** `page12-*`, `page27-*`. No mark on the page says
+   that a tap closes it. The page also closes by itself on an item event (departure 6), so a
+   player cannot get stuck. No change now. If the Thor photo shows that players tap and wait,
+   add a pale `<` before `Fusion:` on the page's first row (480: x 8, the label moves 12 px right;
+   strip: x 138, the same). Cost: one more glyph, and the first line of the page loses 12 px, so
+   one name can move to the next line.
+2. **P3 (round 5 finding 4, unchanged).** The Fusion tier floats on the Thor in early states.
+   No change.
+
+### What must not be lost
+
+The same as round 5. The build is ready for the Thor photo; the held-skill ink (ruling 1) is
+the first thing to look at there.
