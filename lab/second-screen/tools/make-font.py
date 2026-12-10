@@ -3,7 +3,8 @@
 """Draw the HUD face into glyph sheets, one per ink (UI-DIRECTION.md §4.3, §7; UI-CRITIQUE.md
 round 2, defect 5).
 
-The face is drawn here by hand, cell by cell, to the HUD's metrics (8 px advance, cap 6,
+The face is drawn here by hand, cell by cell, to the HUD's metrics (8 px advance, 4 for the
+apostrophe in both faces, cap 6,
 x-height 4, descender 1, 1 px stems, a 1 px outline ring on the 8-neighbourhood). It is
 our own drawing, not the game's font: no game file is read. Only the capitals' widths were
 measured on the captures (docs/HANDOFF-fix2.md): the menu and HUD capitals are 5 to 7 px wide,
@@ -196,6 +197,10 @@ BOLD = {
     '-': ['', '', '.####.', '.####.'],
 }
 ORDER = [chr(c) for c in range(32, 128)] + list(EXTRA)
+# Glyphs with their own advance, the same in both faces (critique r4, finding 1): the apostrophe
+# advances 4, so the word gap after `Ol'` equals every other word gap. Its ink stays in columns 1-2
+# and its outline in 0-3, so the next glyph's column 0 (outline only) never meets it.
+ADVANCES = {"'": 4}
 
 
 def bitmap(ch, wide=False):
@@ -249,11 +254,15 @@ def main():
         assert not xs or (min(xs) >= 1 and max(xs) <= 7), ch
     right = {ch: max(x for x, _ in bitmap(ch, True)) + 1 for ch in CAPS}   # last outline column
     right_all = {ch: max(x for x, _ in bitmap(ch, True)) + 1 for ch in ORDER if bitmap(ch, True)}
+    # The narrow face's last outline column: the same glyphs, but its capitals are the 5 px ones.
+    right_n = {ch: max(x for x, _ in bitmap(ch)) + 1 for ch in ORDER if bitmap(ch)}
+    for ch, a in ADVANCES.items():   # an own advance holds the glyph's outline
+        assert right_all[ch] < a and right_n[ch] < a, ch
     lead = {ch: min(i for r in rows for i, c in enumerate(r) if c == '#') for ch, rows in BOLD.items() if rows}
     meta = {
         'cell': [WIDE_W, CELL_H], 'narrow_cell': [CELL_W, CELL_H], 'cols': COLS, 'advance': 8, 'clip': WIDE_W,
         'narrow_advance': 6, 'narrow_clip': 7, 'narrow_inks': list(NARROW_INKS), 'caps_right': right,
-        'right': right_all,
+        'right': right_all, 'narrow_right': right_n, 'advances': ADVANCES,
         'cap': 6, 'inks': sorted(INKS), 'glyphs': ''.join(ORDER), 'clock': ''.join(BOLD), 'clock_cell': '6m + 2',
         'clock_lead': lead,
         'colours': {k: v[0] + [v[1]] for k, v in INKS.items()} | {'money': MONEY[0] + [MONEY[1]]},

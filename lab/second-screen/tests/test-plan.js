@@ -2,9 +2,10 @@
 // Run on aka: tools/aka.sh tests/run-plan.sh. Prints one line per size; exits 1 on a failure.
 // Sizes: every size in §5, the capture ladder, and 1 px either side of each switch of S, form
 // or ladder step found by scanning widths and heights.
-const { plan, inspect, model, content, K, RIGHT, CLOCK_LEAD } = require('../view/logic.js');
+const { plan, inspect, model, content, K, RIGHT, RIGHT_N, OWN_ADV, CLOCK_LEAD } = require('../view/logic.js');
 const fs = require('fs');
 const path = require('path');
+const font = JSON.parse(fs.readFileSync(path.join(__dirname, '../view/art/font.json'), 'utf8'));
 
 let fail = 0;
 const check = (ok, msg) => { if (!ok) { fail++; console.log('  FAIL ' + msg); } };
@@ -101,14 +102,17 @@ function checkPlan(w, h, hud, c, name = '') {
 
 // The drawing at the main sizes for the ideal and the fullest state: every rect and sprite is
 // inside the canvas and on the grid, and no two glyph cells overlap (the narrow Day line's
-// cells overlap only in their shared outline column, so its advance is the cell here).
+// cells overlap only in their shared outline column, so its advance is the cell here; the
+// apostrophe's cell is its own advance, 4). The Day row (critique r4, findings 2 and 3): the
+// value or `--` ends on one last ink column, R.x + 80, at least DAY_GAP after the label.
 function checkDrawing(w, h, name, state) {
     for (const page of ['items', 'found']) {
         const r = inspect(state, w, h, page), p = r.plan, o = r.static;
         for (const it of [...o.base, ...o.art, ...o.text]) {
             check(inside(it, p.W, p.H) && whole(it), `${w}x${h} ${name}: drawn item outside or off grid ${JSON.stringify(it).slice(0, 90)}`);
         }
-        const cells = o.text.map(g => ({ x: g.x, y: g.y, w: g.sw === 7 ? 6 : 8, h: 8 }));
+        const glyphOf = g => font.glyphs[Math.floor(g.sy / 9) * 16 + g.sx / (g.sw === 7 ? 8 : 9)];
+        const cells = o.text.map(g => ({ x: g.x, y: g.y, w: OWN_ADV[glyphOf(g)] ?? (g.sw === 7 ? 6 : 8), h: 8 }));
         let bad = 0;
         for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) if (overlap(cells[i], cells[j])) bad++;
         check(bad === 0, `${w}x${h} ${name}: ${bad} glyph cells overlap`);
@@ -122,6 +126,11 @@ function checkDrawing(w, h, name, state) {
         for (const r of o.runs.filter(x => x.block === 'quiet')) {
             if (r.s === 'Lumina:') check(r.x === g.scrolls[0], `${w}x${h} ${name}: Lumina: at x ${r.x}`);
             if (/^\d+$/.test(r.s)) check(ends.has(r.x + r.w), `${w}x${h} ${name}: count ${r.s} ends at ${r.x + r.w}`);
+        }
+        if (p.hudR) {
+            const [label, value] = o.runs.filter(x => x.block === 'hudR' && x.y === p.hudR.y + 32);
+            check(label.s === 'Day:' && value.x + value.w - 2 === p.hudR.x + 80 && value.x - (label.x + label.w) >= K.DAY_GAP,
+                  `${w}x${h} ${name}: Day row ${JSON.stringify([label, value])}`);
         }
         if (p.form !== 'pages') break;
     }
@@ -145,9 +154,10 @@ for (const [w, h] of [...SECTION5, ...LADDER]) {
         check(sig(plan(w, h, true, c)) === ref, `${w}x${h} ${name}: S, form or clock change with the content`);
     }
 }
-// The 8 px face's glyph extents and the clock's lead columns match the font script.
-const font = JSON.parse(fs.readFileSync(path.join(__dirname, '../view/art/font.json'), 'utf8'));
+// Both faces' glyph extents, the own advances and the clock's lead columns match the font script.
 for (const [ch, r] of Object.entries(font.right)) check(RIGHT(ch) === r, `font: ${ch} ends at ${r}, logic says ${RIGHT(ch)}`);
+for (const [ch, r] of Object.entries(font.narrow_right)) check(RIGHT_N(ch) === r, `narrow font: ${ch} ends at ${r}, logic says ${RIGHT_N(ch)}`);
+check(JSON.stringify(font.advances) === JSON.stringify(OWN_ADV), `font: own advances ${JSON.stringify(font.advances)}, logic ${JSON.stringify(OWN_ADV)}`);
 for (const [ch, l] of Object.entries(font.clock_lead)) if (ch !== ':') check((CLOCK_LEAD[ch] ?? 0) === l, `clock: ${ch} lead ${l}`);
 // The targets of the round-3 review (UI-CRITIQUE.md, decision 1 and fixes 2-4), native px: the
 // frame at the three target sizes (the ruler's own frame row; the review's 139 and 31 are the now

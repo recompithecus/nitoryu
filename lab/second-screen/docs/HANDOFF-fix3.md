@@ -86,7 +86,7 @@ README. check-look: exit 0; `out/look/report.md` on aka.
 | A18 | pass | 30 stills: Thor edges {4, 11, 161} / {298, 305}; 480 {8} / {151}; strip {4, 138, 390} / {377, 523, 655} |
 | A19 | pass | 725 marks, 0 unexplained |
 | A20 | pending direction review | |
-| A21 | pass | 30 stills equal `full` at their size, 0 px; take: 1367 of 1472 frames measured (the rest black before the feed), every position equal to `full-thor` |
+| A21 | pass | 30 stills equal `full` at their size, 0 px; take: 1367 of 1472 frames measured (the rest black after the feed stops (45.50 s on)), every position equal to `full-thor` |
 
 ## Not settled (raise with the direction)
 

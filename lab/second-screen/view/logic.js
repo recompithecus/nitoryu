@@ -33,6 +33,7 @@ const K = {
     FIND_GUTTER: 32,                  // the strip's gutter between its two finds columns (r3, fix 3)
     TAB_H: 14, HIT: 48, STALE_S: 5, FLASH_S: 2 / 30, MOVE_S: 0.4,
     TIRED_W: 82, TIRED_TXT: 33, GAUGE: 49, OVERHANG: 4, // "Tired" (31) + 2 + gauge; the marker's half width
+    DAY_GAP: 6,                       // the least empty columns between `Day:` and its value, outline to outline
 };
 // The 8 px face: 9-wide sheet cells (a 7 px capital's outline reaches column 8, which the next
 // glyph's column 0 shares). The narrow face (6 px advance): 8-wide cells drawn through a 7 clip.
@@ -45,6 +46,14 @@ const CLOCK_LEAD = { '-': 1 };  // empty glyph columns before the ink (font.json
 const SHORT_RIGHT = { 3: "'", 4: '!),.:;`|', 5: '"(-1<>[]cfijlt{}\u00b7' };
 const RIGHT = ch => (ch >= 'A' && ch <= 'Z' ? ('BCIJ'.includes(ch) ? 7 : 8)
     : Number(Object.keys(SHORT_RIGHT).find(r => SHORT_RIGHT[r].includes(ch)) ?? 6));
+// The same in the narrow face (font.json narrow_right): its capitals are the 5 px ones, so a run
+// that ends in `-` ends on the same last ink column as one that ends in `n` (critique r4, finding 3).
+const RIGHT_N = ch => (ch >= 'A' && ch <= 'Z' ? (ch === 'I' ? 5 : 6) : RIGHT(ch));
+// Glyphs with their own advance in both faces (font.json advances): the apostrophe advances 4, so
+// the gap after `Ol'` is a word gap (critique r4, finding 1). TIGHT also closes the word space to
+// 4: a crowded day value (critique r4, finding 2).
+const OWN_ADV = { "'": 4 }, TIGHT = { ...OWN_ADV, ' ': 4 };
+const step = (ch, adv, own) => own[ch] ?? adv;
 // The clock at multiple m: ink m native px a glyph pixel, a 1 px outline; neighbours share
 // one outline column, so a digit advances 6m + 1 and the colon 2m + 1. 'HH:MM': 4 digits, a colon.
 const clockW = m => 4 * (6 * m + 1) + 2 * m + 2;
@@ -361,18 +370,23 @@ function clockRun(out, str, x, y, ink, m) {
 // A glyph run: one sprite per glyph from the ink's sheet. adv 8: the HUD and menu face (9-wide
 // cells); adv 6: the narrow face of the Day line and the quiet tier (a 7-wide clip). Neighbours
 // overlap only on outline pixels.
-function run(out, str, x, y, ink, adv = ADV) {
+function run(out, str, x, y, ink, adv = ADV, own = OWN_ADV) {
     const wide = adv === ADV, cw = wide ? 9 : 8, clip = wide ? 9 : 7;
-    for (let i = 0; i < str.length; i++) {
-        const k = GLYPHS.indexOf(str[i]);
-        if (k <= 0) continue;
-        out.push({ x: x + i * adv, y, w: clip, h: CELL_H, sx: (k % 16) * cw, sy: Math.floor(k / 16) * CELL_H,
+    let at = x;
+    for (const ch of str) {
+        const k = GLYPHS.indexOf(ch);
+        if (k > 0) out.push({ x: at, y, w: clip, h: CELL_H, sx: (k % 16) * cw, sy: Math.floor(k / 16) * CELL_H,
             sw: clip, sh: CELL_H, src: `img:art/font-${ink}${wide ? '' : '-n'}.png` });
+        at += step(ch, adv, own);
     }
     return out;
 }
 // The run's drawn width, to its last outline column.
-const runW = (str, adv = ADV) => (str.length - 1) * adv + (adv === ADV ? RIGHT(str[str.length - 1]) : 6) + 1;
+function runW(str, adv = ADV, own = OWN_ADV) {
+    let w = 0;
+    for (const ch of str.slice(0, -1)) w += step(ch, adv, own);
+    return w + (adv === ADV ? RIGHT : RIGHT_N)(str[str.length - 1]) + 1;
+}
 const sprite = (out, name, x, y, w, h) => out.push({ x, y, w, h, sx: 0, sy: 0, sw: w, sh: h, src: `img:art/${name}.png` });
 // A bar in the HUD's construction: a 1 px black frame round a 2 px fill (§6.1).
 function bar(out, x, y, w, parts) {
@@ -381,12 +395,12 @@ function bar(out, x, y, w, parts) {
     for (const [len, c] of parts) if (len > 0) { out.push({ x: at, y: y + 1, w: len, h: 2, c: col(c) }); at += len; }
 }
 // Text, recorded for the checks: the visible strings, and each run's box and block (A11, A19).
-function txt(o, block, s, x, y, ink, adv = ADV) {
-    run(o.text, s, x, y, ink, adv);
+function txt(o, block, s, x, y, ink, adv = ADV, own = OWN_ADV) {
+    run(o.text, s, x, y, ink, adv, own);
     o.strings.push(s);
-    o.runs.push({ s, block, x, y, w: runW(s, adv), h: 8 });
+    o.runs.push({ s, block, x, y, w: runW(s, adv, own), h: 8 });
 }
-const txtRight = (o, block, s, right, y, ink, adv = ADV) => txt(o, block, s, right - runW(s, adv), y, ink, adv);
+const txtRight = (o, block, s, right, y, ink, adv = ADV, own = OWN_ADV) => txt(o, block, s, right - runW(s, adv, own), y, ink, adv, own);
 // A mark (icon, bar, gauge, glyph-icon) and why it may stand without a word (A19).
 const mark = (o, block, kind, b, exempt = null) => o.marks.push({ block, kind, x: b.x, y: b.y, w: b.w, h: b.h, exempt });
 function icon(o, block, name, x, y, w, h, exempt = null) {
@@ -408,9 +422,14 @@ function drawHud(p, m, o) {
     txtRight(o, 'hudR', String(m.money), R.x + 80, R.y + 12, 'pale');
     txt(o, 'hudR', cut(m.skill, 10), R.x, R.y + 22, 'blue');
     // The Day row stays without a clock: `--` in ink.quiet, the clock's sentinel (critique r3, fix 6).
+    // The value and `--` end on one last ink column, R.x + 80 (critique r4, finding 3). A value that
+    // comes within DAY_GAP of the label closes its word space to 4 (critique r4, finding 2).
+    const dayEnd = R.x + 82, labelEnd = R.x + runW('Day:', NARROW);   // g1: 3 px past the money digits
     txt(o, 'hudR', 'Day:', R.x, R.y + 32, 'gold', NARROW);
-    if (m.day != null) txtRight(o, 'hudR', `${m.day} ${m.dow}`, R.x + 82, R.y + 32, 'gold', NARROW);  // g1: 3 px past the money digits
-    else txtRight(o, 'hudR', '--', R.x + 82, R.y + 32, 'quiet', NARROW);
+    if (m.day != null) {
+        const v = `${m.day} ${m.dow}`, crowded = dayEnd - runW(v, NARROW) - labelEnd < K.DAY_GAP;
+        txtRight(o, 'hudR', v, dayEnd, R.y + 32, 'gold', NARROW, crowded ? TIGHT : OWN_ADV);
+    } else txtRight(o, 'hudR', '--', dayEnd, R.y + 32, 'quiet', NARROW);
     icon(o, 'hudR', 'portrait', R.x + 84, R.y, 39, 39, 'the HUD dial');
 }
 
@@ -659,4 +678,4 @@ const palette = () => [
     T.hp, T.miss, T.bp, T.frame, ...T.gold, T.rivet, T.well, T.rim, T.rimIn, T.slot, T.tired, T.flash,
 ];
 
-if (typeof module !== 'undefined') module.exports = { plan, model, content, tick, on, reset, inspect, palette, K, T, REF, FULL, markerX, runW, RIGHT, CLOCK_LEAD };
+if (typeof module !== 'undefined') module.exports = { plan, model, content, tick, on, reset, inspect, palette, K, T, REF, FULL, markerX, runW, RIGHT, RIGHT_N, OWN_ADV, CLOCK_LEAD };

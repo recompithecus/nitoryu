@@ -616,7 +616,10 @@ def a18():
     state at the three target sizes (critique r3, decision 2). Two readings: the now marker is
     left out (it travels along the ruler and overhangs it by its half width, 4 px, at 00:00 and
     23:45: a pointer, not a tier's edge); in the row form with no quiet tier the bottom tier is the
-    window alone, measured on the window's own box."""
+    window alone, measured on the window's own box. One more column line (critique r4, finding 3):
+    the `Day:` row's value, or `--` with no clock, has its last ink column on the portrait's x - 4
+    (x 263 on the Thor), in every state."""
+    day_inks = [c for k in FONT['narrow_inks'] for c in INK_BANDS[k]]
     out, ok, n = [], True, 0
     for name, k, w, h, arr in framed_stills():
         n += 1
@@ -668,9 +671,18 @@ def a18():
             lx, rx = int(xs.min()) + max(0, cx0), int(xs.max()) + max(0, cx0)
             if (cl and lx not in left_ok) or (cr and rx not in right_ok | set(more)):
                 bad.append(f'{label} {lx}..{rx}')
+        day_end = None
+        if 'hudR' in p:   # the Day row: its ink between the cluster's left edge and the portrait
+            R = p['hudR']
+            ink = mask_of(nat[R['y'] + 32:R['y'] + 41, R['x']:R['x'] + 84], day_inks)
+            xs = np.nonzero(ink.any(axis=0))[0]
+            got = int(xs.max()) + R['x'] if len(xs) else None
+            day_end = R['x'] + 80
+            if got != day_end:
+                bad.append(f'Day row last ink {got} (not {day_end})')
         ok &= not bad
-        if bad or name.startswith('full'):
-            out.append(f'{name} left {sorted(left_ok)}, right {sorted(right_ok)}: '
+        if bad or name.startswith(('full', 'noclock')):
+            out.append(f'{name} left {sorted(left_ok)}, right {sorted(right_ok)}, Day row {day_end}: '
                        + (f'{len(tiers)} tiers on them' if not bad else 'off: ' + ', '.join(bad)))
     result('A18', ok and n > 0, f'{n} stills (every state at the 3 target sizes){"" if ok else ", some off"}; ' + '; '.join(out))
 
@@ -709,14 +721,17 @@ def a21():
     fp = plan_of(1240, 1080)
     S = fp['S']
     frames = measured = 0
+    first = last = None
     keys, offs, seen = {}, [], {}
     for i, f in enumerate(motion.frames(mp4, 1240, 1080)):
         frames += 1
         nat = f[fp['oy'] + S // 2:fp['oy'] + fp['H'] * S:S, fp['ox'] + S // 2:fp['ox'] + fp['W'] * S:S]
         got = frame.measure(nat, fp, video=True)
         if 'ruler y' not in got:
-            continue   # the waiting state before the feed: black
+            continue   # black: the waiting state before the feed, or after the feed stops
         measured += 1
+        first = i if first is None else first
+        last = i
         for key in got:
             seen[key] = seen.get(key, 0) + 1
         diff, _ = frame.compare(got, ref['thor'])
@@ -725,7 +740,9 @@ def a21():
             if keys[key] <= 2:
                 offs.append(f'{i / 30:.2f} s {key} {g} (full {r})')
     ok &= measured > 0 and not keys
-    out.append(f'take: {measured} of {frames} frames measured (the rest black, before the feed), '
+    black = (f'{first} black before the feed, {frames - 1 - last} after it stops ({(last + 1) / 30:.2f} s on)'
+             if measured else 'all black')
+    out.append(f'take: {measured} of {frames} frames measured (the rest: {black}), '
                + ('every position equal to full-thor' if not keys else f'off: {keys} {offs}')
                + ' (frames measured per position: ' + ', '.join(f'{k} {n}' for k, n in seen.items()) + ')')
     result('A21', ok and n > 0, f'{n} stills and the take; ' + '; '.join(out))
