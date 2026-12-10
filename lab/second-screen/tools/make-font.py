@@ -41,7 +41,8 @@ MONEY = (['#f8e800', '#f8b000', '#f88800'], '#181838')       # the money glyph's
 
 # Glyph bitmaps: up to 5 columns (cell columns 1..5) and 7 rows (cell rows 1..7).
 # Row 7 is the descender row. '#' is ink. A glyph narrower than 5 is centred by its own
-# leading dots, so the narrow glyphs (i l 1 : . ') sit in the middle of the cell.
+# leading dots, so the narrow glyphs (i l 1 : .) sit in the middle of the cell; the apostrophe
+# leans on the glyph before it.
 G = {
     ' ': [],
     '!': ['..#', '..#', '..#', '..#', '...', '..#'],
@@ -50,7 +51,7 @@ G = {
     '$': ['..#..', '.####', '#.#..', '.###.', '..#.#', '####.', '..#..'],
     '%': ['##..#', '##.#.', '..#..', '..#..', '.#.##', '#..##'],
     '&': ['.##..', '#..#.', '.##..', '#..#.', '#...#', '.###.'],
-    "'": ['..#', '..#'],
+    "'": ['.#', '#.'],   # ink in cell columns 1-2: it closes on the glyph before it (critique r3, fix 5)
     '(': ['...#', '..#.', '..#.', '..#.', '..#.', '...#'],
     ')': ['.#', '..#', '..#', '..#', '..#', '.#'],
     '*': ['', '#.#.#', '.###.', '#####', '.###.', '#.#.#'],
