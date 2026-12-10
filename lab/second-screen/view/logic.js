@@ -40,8 +40,11 @@ const ADV = 8, NARROW = 6, CELL_H = 9;
 const GLYPHS = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f·¤';
 const CLOCK = '0123456789:-';  // the clock sheets' order (tools/make-font.py)
 const CLOCK_LEAD = { '-': 1 };  // empty glyph columns before the ink (font.json clock_lead)
-// The last outline column of a glyph in the 8 px face (font.json caps_right; 6 for the rest).
-const RIGHT = ch => (ch >= 'A' && ch <= 'Z' ? ('BCIJ'.includes(ch) ? 7 : 8) : 6);
+// The last outline column of a glyph in the 8 px face (font.json right), so a right-aligned run
+// (a count, a time) ends on its column's edge whatever its last glyph: a `1` ends at 5, not 6.
+const SHORT_RIGHT = { 3: "'", 4: '!),.:;`|', 5: '"(-1<>[]cfijlt{}\u00b7' };
+const RIGHT = ch => (ch >= 'A' && ch <= 'Z' ? ('BCIJ'.includes(ch) ? 7 : 8)
+    : Number(Object.keys(SHORT_RIGHT).find(r => SHORT_RIGHT[r].includes(ch)) ?? 6));
 // The clock at multiple m: ink m native px a glyph pixel, a 1 px outline; neighbours share
 // one outline column, so a digit advances 6m + 1 and the colon 2m + 1. 'HH:MM': 4 digits, a colon.
 const clockW = m => 4 * (6 * m + 1) + 2 * m + 2;

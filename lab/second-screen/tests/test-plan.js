@@ -147,8 +147,7 @@ for (const [w, h] of [...SECTION5, ...LADDER]) {
 }
 // The 8 px face's glyph extents and the clock's lead columns match the font script.
 const font = JSON.parse(fs.readFileSync(path.join(__dirname, '../view/art/font.json'), 'utf8'));
-for (const [ch, r] of Object.entries(font.caps_right)) check(RIGHT(ch) === r, `font: ${ch} ends at ${r}, logic says ${RIGHT(ch)}`);
-check(RIGHT('a') === 6 && RIGHT('9') === 6, 'font: lower case and digits end at column 6');
+for (const [ch, r] of Object.entries(font.right)) check(RIGHT(ch) === r, `font: ${ch} ends at ${r}, logic says ${RIGHT(ch)}`);
 for (const [ch, l] of Object.entries(font.clock_lead)) if (ch !== ':') check((CLOCK_LEAD[ch] ?? 0) === l, `clock: ${ch} lead ${l}`);
 // The targets of the round-3 review (UI-CRITIQUE.md, decision 1 and fixes 2-4), native px: the
 // frame at the three target sizes (the ruler's own frame row; the review's 139 and 31 are the now

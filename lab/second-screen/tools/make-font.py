@@ -248,10 +248,12 @@ def main():
         xs = [x for x, _ in bitmap(ch, True)]
         assert not xs or (min(xs) >= 1 and max(xs) <= 7), ch
     right = {ch: max(x for x, _ in bitmap(ch, True)) + 1 for ch in CAPS}   # last outline column
+    right_all = {ch: max(x for x, _ in bitmap(ch, True)) + 1 for ch in ORDER if bitmap(ch, True)}
     lead = {ch: min(i for r in rows for i, c in enumerate(r) if c == '#') for ch, rows in BOLD.items() if rows}
     meta = {
         'cell': [WIDE_W, CELL_H], 'narrow_cell': [CELL_W, CELL_H], 'cols': COLS, 'advance': 8, 'clip': WIDE_W,
         'narrow_advance': 6, 'narrow_clip': 7, 'narrow_inks': list(NARROW_INKS), 'caps_right': right,
+        'right': right_all,
         'cap': 6, 'inks': sorted(INKS), 'glyphs': ''.join(ORDER), 'clock': ''.join(BOLD), 'clock_cell': '6m + 2',
         'clock_lead': lead,
         'colours': {k: v[0] + [v[1]] for k, v in INKS.items()} | {'money': MONEY[0] + [MONEY[1]]},
