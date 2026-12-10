@@ -60,7 +60,33 @@ it is a note, not a departure.
 
 ## Checks on the final committed tree
 
-(filled in after the run)
+Run once on `12b64ba` (renders made from `361e429`; `view/`, `tools/` and `mock/` are the same in
+both). test-plan: exit 0, 342 sizes, 111 switches at ±1 px, 11 states, the floor table as in the
+README. check-look: exit 0; `out/look/report.md` on aka.
+
+| Check | Result | Measured |
+|---|---|---|
+| A1 | pass | 40 stills, 0 off-grid px |
+| A2 | pass | `ideal-thor` 56 colours, 0 undeclared |
+| A3 | pass | blue: Thor 11.8 %, 480 15.9 %, strip 11.5 % (≤ 20 %) |
+| A4 | pass | 28 windows, longest empty run ≤ 6 rows |
+| A5 | pass | clock cap over text cap: Thor 6.0×, 480 5.0×, strip 4.0× |
+| A6 | pass | the clock is the largest blob; its largest blob 2.39× the largest outside it |
+| A7 | pass | HUD offsets within 1 px of g1; HP fill 47×2 |
+| A8 | pass | HP 125/150: yellow 39, red 8 |
+| A9 | pass | 99 views, nothing cut or omitted while a row is free |
+| A10 | pass | test-plan as above |
+| A11 | pass | 28 words at rest (≤ 28) |
+| A12 | pass | ticks lit 2 cells; marker 0 → 84 px over 13 cells; well flashes 3, 3, 2 cells; 57 clock steps, all 15 minutes; 17 cuts, none longer than a cell |
+| A13 | pass | 40 sheets and sprites |
+| A14 | pass | every art file equals its script output |
+| A15 | pending direction review | |
+| A16 | pass | `full` only: Thor 23.3 % empty, run 24, 10 under; 480 21.7 %, 8, 2; strip 10.8 %, 7, 7 |
+| A17 | pass | longest empty run: Thor 44 (≤ 48), 480 21 (≤ 24), strip 48 (≤ 102) |
+| A18 | pass | 30 stills: Thor edges {4, 11, 161} / {298, 305}; 480 {8} / {151}; strip {4, 138, 390} / {377, 523, 655} |
+| A19 | pass | 725 marks, 0 unexplained |
+| A20 | pending direction review | |
+| A21 | pass | 30 stills equal `full` at their size, 0 px; take: 1367 of 1472 frames measured (the rest black before the feed), every position equal to `full-thor` |
 
 ## Not settled (raise with the direction)
 
