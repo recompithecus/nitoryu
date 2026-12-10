@@ -46,10 +46,10 @@ export component Main inherits Window {
     in property <float> cw: 310;
     in property <float> ch: 270;
     in property <[R]> base;     // frames, wells, the window's fill, the ruler's body
-    in property <[Sp]> art;     // dials, portrait, item and scroll icons, find glyphs
+    in property <[Sp]> art;     // dials, portrait, item icons, scroll and find glyph-icons
     in property <[R]> live;     // bars, ruler ticks, well flashes: the values that move
     in property <[Sp]> text;    // every glyph run but the clock
-    in property <[Sp]> clock;   // the clock's glyphs, at 3x or 2x
+    in property <[Sp]> clock;   // the clock's glyphs, at 2x to 6x
     in property <[Sp]> marker;  // the now marker (one item, or none without a clock)
     in property <[Hit]> hits;
     callback page(string);
