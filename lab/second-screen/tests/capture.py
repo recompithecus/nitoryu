@@ -6,6 +6,8 @@ Usage: tests/capture.py stills [case ...]   -> out/stills/<case>.png
        tests/capture.py strip <mp4> <start> <seconds> <name> [crop] [fps]  -> a filmstrip
        tests/capture.py take                -> out/take/take-1240x1080.{mp4,gif}, filmstrip
        tests/capture.py reduced             -> out/take/reduced-1240x1080.mp4 (MOTION = false)
+       tests/capture.py variant <m> [case ...] -> out/variants/m<m>/<case>.png: the view with
+                                            CLOCK_MAX_M = m (default cases: ideal at the 3 target sizes)
 A still freezes the feed at one second of a session, so every render is the same each run.
 No pointer: Xvfb runs with -nocursor and the take's x11grab with -draw_mouse 0 (ffmpeg draws
 the server's cursor image itself otherwise).
@@ -120,8 +122,7 @@ def stage(view, feed_args, tmp):
         raise RuntimeError('companion log:\n' + '\n'.join(bad))
 
 
-def stills(names):
-    out = OUT / 'stills'
+def stills(names, view=LAB / 'view', out=OUT / 'stills'):
     out.mkdir(parents=True, exist_ok=True)
     groups = {}
     for n in names or CASES:
@@ -130,7 +131,7 @@ def stills(names):
         groups.setdefault((sess, s, tuple(extra), settle), []).append((n, w, h))
     for (sess, s, extra, settle), items in groups.items():
         with tempfile.TemporaryDirectory(prefix='musashi-cap-') as d, \
-             stage(LAB / 'view', [str(sess), '--freeze', str(s), *extra], Path(d)) as (run, win, _):
+             stage(view, [str(sess), '--freeze', str(s), *extra], Path(d)) as (run, win, _):
             time.sleep(1.5)
             for i, (n, w, h) in enumerate(items):
                 run('xdotool', 'windowsize', '--sync', win, str(w), str(h))
@@ -183,6 +184,19 @@ def main():
     elif cmd == 'strip':
         filmstrip(rest[0], float(rest[1]), float(rest[2]), rest[3], rest[4] if len(rest) > 4 else None,
                   int(rest[5]) if len(rest) > 5 else 30)
+    elif cmd == 'variant':
+        # A comparison render, the default untouched: a copy of the view with the clock multiple
+        # capped (view/logic.js CLOCK_MAX_M), kept beside its stills so the checks can read it.
+        cap = int(rest[0])
+        out = OUT / 'variants' / f'm{cap}'
+        view = out / 'view'
+        shutil.rmtree(view, ignore_errors=True)
+        shutil.copytree(LAB / 'view', view)
+        js = view / 'logic.js'
+        src = js.read_text()
+        assert 'const CLOCK_MAX_M = null;' in src
+        js.write_text(src.replace('const CLOCK_MAX_M = null;', f'const CLOCK_MAX_M = {cap};'))
+        stills(rest[1:] or [f'ideal-{n}' for n in MAIN], view, out)
     elif cmd == 'reduced':
         with tempfile.TemporaryDirectory(prefix='musashi-rm-') as d:
             view = Path(d) / 'view'

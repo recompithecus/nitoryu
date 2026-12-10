@@ -9,6 +9,7 @@
 
 const MOTION = true;  // false: every move shows its end state at once (reduced motion)
 const HUD = true;     // false: no HUD band; frees its 42 native rows (the remedy below the floor)
+const CLOCK_MAX_M = null;  // the largest clock multiple the ladder may pick (2..6); null: no cap
 
 // ---- Tokens (§4.2) -------------------------------------------------------------------------
 const T = {
@@ -104,6 +105,7 @@ function dayBlock(m, p, inline) {
 // inline, then the largest clock (6x down to 2x); gaps yield first (every form fits at 8).
 function* ladder() {
     for (const p of K.PITCH) for (const inline of [true, false]) for (const m of K.MULT) {
+        if (CLOCK_MAX_M != null && m > CLOCK_MAX_M) continue;   // capped: the next size down
         const d = dayBlock(m, p, inline);
         if (d) yield d;
     }

@@ -8,7 +8,9 @@ Usage (from zao): tools/aka.sh tests/check-look.py [A1 A2 ...]
 Reads out/stills/*.png (tests/capture.py stills) and out/take/take-1240x1080.mp4 (capture.py
 take). Writes out/look/report.md and out/look/art-sheet.png (A13). A7 reads the g1 capture from
 $G1 (default ~/musashi-evidence/g1-first-control.png, outside the lab) and writes its overlay
-next to it: game pixels never enter the lab or out/. Exit 1 when a check fails."""
+next to it: game pixels never enter the lab or out/. Exit 1 when a check fails.
+       tests/check-look.py --variant out/variants/m<m> [A1 ...]: the same checks on a variant's
+       stills and view copy (tests/capture.py variant); the report goes beside them."""
 import importlib.util
 import json
 import os
@@ -23,6 +25,16 @@ from PIL import Image, ImageFilter
 
 LAB = Path(__file__).resolve().parent.parent
 OUT, STILLS, LOOK = LAB / 'out', LAB / 'out/stills', LAB / 'out/look'
+# A variant (tests/capture.py variant): --variant out/variants/m<m> reads its stills and its view
+# copy, and writes its own report there. The take is today's view, so A12 and A21's take part do
+# not apply to a variant.
+VARIANT = None
+if '--variant' in sys.argv:
+    i = sys.argv.index('--variant')
+    VARIANT = (LAB / sys.argv[i + 1]).resolve()
+    del sys.argv[i:i + 2]
+    STILLS = LOOK = VARIANT
+    os.environ['VARIANT'] = str(VARIANT)   # tests/look-info.js loads the variant's view
 G1 = Path(os.environ.get('G1', '~/musashi-evidence/g1-first-control.png')).expanduser()
 ART = LAB / 'view/art'
 

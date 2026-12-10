@@ -5,7 +5,8 @@
 //          "session": [[seconds, plan at 1240x1080], ...]}.
 // Every position comes from the size (UI-CRITIQUE.md round 3, decision 1); a view's plan differs
 // from the frame only in the window's and the quiet tier's heights. marker: the now marker's box.
-const { plan, inspect, palette, model, content, markerX } = require('../view/logic.js');
+const { plan, inspect, palette, model, content, markerX } = require(process.env.VARIANT ? require('path').resolve(process.env.VARIANT, 'view/logic.js') : '../view/logic.js');
+// VARIANT: a variant's view copy (tests/capture.py variant).
 
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const out = { plans: {}, palette: palette(), views: {}, session: [] };
