@@ -1205,3 +1205,181 @@ The HUD's label is unchanged: `Fusion`, or the held name. Every one of the 27 na
 The one grid, the single window, the words beside every mark and the frame that does not move.
 The clock is now smaller by Simon's choice. Do not win the space back with boxes or rules. The
 new parts are quiet ink on black, and the only new colour use is the night's darker well.
+
+## Round 5 (direction review)
+
+Reviewer: direction. Date: 2026-12-10. Commits reviewed: `cf48aeb..f3ef077` (polish4's round-5
+build `4b6daa5` and its handoff). This section is the newer instruction. Where it disagrees with
+the round-5 spec, follow this section.
+
+What I looked at, as copies under `~/.cache/r5rev/` (the read tool can return stale images):
+
+- All 52 files in `docs/mockup/`: the 35 state stills at the three target sizes (with
+  `skills12-*`, `sbnoclock-*`, `standby-*` and the four `page*` stills), `ideal-tiny`, the 13
+  filmstrips, `take-1240x1080.mp4` (a 12-frame overview at 1 frame per 4 s, and 10 fps of the
+  Fusion tier from 29.3 s to 30.5 s: the held-skill change), and `reduced-1240x1080.mp4` (4
+  frames). The gif holds the same frames as the mp4; I did not read it again.
+- Native samples of the Fusion tier (Thor, S = 4) and the `Fusion >` row (480 column, S = 3).
+- The font sheets `font-pale-n.png` and `font-quiet-n.png`, `view/logic.js` (`drawStatic`),
+  `tests/capture.py` (`stills`, `CLICK`), `tests/check-look.py` (`a17`).
+- `node` on `inspect()` for the strip page (`full` and `skills12`, `fusion = true`).
+- ImageMagick `compare -metric AE` on the page stills against their closed twins.
+
+Nothing was seen on the Thor.
+
+### Verdict
+
+| Check | Result |
+|---|---|
+| A15 | **Pass.** I put my name on `ideal-thor`. The eye lands on `19:45`, then `Tired` beside it, then the ruler, then the window. The clock line is one group now: 11 empty columns between the clock and the unit. The night span reads as a darker well at both ends of the ruler, and `Night?` names it. The Fusion tier is quiet ink on x 11. Every new part is ink on black; no box and no rule came back. The held name is quiet enough to stay out of the way and bright enough to find (ruling 1). |
+| A20 | **Fails on two stills.** `page12-strip` and `page27-strip` show the closed strip, not the page (finding 1). Every other §11 case and every round-5 case passes at the three target sizes (table below). |
+
+### Ruling 1: the held skill in the brighter ink alone (no hand)
+
+**It passes. No change.**
+
+| Evidence | What I saw |
+|---|---|
+| The ink | `ink.pale` is a gradient: of its 1004 ink pixels in the narrow face, 268 are `#f0f0f8`, 366 are `#b8b8e0` and 370 are `#7878b8`. `ink.quiet` is flat `#7878b8`. The pale name is brighter in its top two thirds. Its mean ink level is about 175 against 120 (my estimate from those counts) |
+| `ideal-thor` at 1:1 | `Shrink` is a little brighter than `Mint`, `Stun`, `Hop` and `Steel`. The difference is small, because the bottom rows of both inks are the same colour |
+| `ideal-thor` at 50 % (filtered) | `Shrink` reads clearly whiter than its neighbours, the same as `Fusion:`. The eye averages the gradient in the same way at arm's length (inferred). The same is true of `Rip-off` (`skills12-thor`) and `Antidote` (`full-thor`) at 50 % |
+| `page27-beside` at 1:1 | `Antidote` (line 2) is the second-brightest word on the page after `Fusion:`. It is easy to find |
+| The take, 29.3–30.5 s | The bright word moves from `Shrink` to `Stun` in one cut, and the HUD label changes in the same cut. In the h264 at half size, the change can be seen |
+| No skill held (`nobag-thor`) | 8 `#f0f0f8` px in the tier, all in `Fusion:`. The list has no bright name, and the HUD says `Fusion` |
+
+Why quiet is right here: the HUD names the held skill in the game's own blue label about 195 native
+rows above the tier, on every form. The paragraph's job is the *learned* set. The pale name is a
+link to the HUD, not the primary signal. It also uses the `Lumina:` grammar: the label and the
+item in use are pale, the others are quiet.
+
+**If the photo on the Thor shows that it is too quiet** (the next on-device step), this is the fix,
+with no cursor: draw the held name in the HUD's own label face (`font-blue`, the face of `Shrink`
+in the HUD), narrow cells, at the same place. The same face then means the same thing in both
+places. Cost: the blue share rises a little on the Thor (one name; my estimate is under 0.1 %). The `Lumina:` grammar
+then has two marks for "in use" (pale for the scroll, blue for the skill). A3 and A2 need a
+re-run. Do not use a flat `#f0f0f8` face: it would be the brightest text on the panel and would
+compete with the clock.
+
+### Ruling 2: `>` alone does not tell the player that the row can be tapped
+
+**It fails. Fix it (finding 2).**
+
+- Nothing else on the panel can be tapped at the 480 and strip sizes. The player has no reason to
+  try a touch.
+- The `>` sits next to the word, not at the end of the row. On the 480 column, `Fusion` is
+  x 19–55, `>` is x 61–67, and the count is x 145–151: 77 empty columns between `>` and the count.
+  So the row reads "Fusion, pointing at 5", a leader to the value, not "this opens".
+- The `>` is in `ink.quiet`, the weakest ink in the row. The word is in the finds column without
+  an icon, so the row first reads as one more find category.
+- Shipped touch lists (iOS Settings, Android settings) put the chevron at the trailing edge,
+  after the value: `Wi-Fi   Home >`. That position is the learned "opens a page" signal. I did not
+  search Mobbin in this run (no tool here); this is from memory of the platforms (opinion).
+
+Even with the fix, a single glyph does not guarantee that a player finds the page. The names are
+in the game's own menu too, so the loss is small if the player never taps.
+
+### Departures (HANDOFF-polish4.md, round 5)
+
+| # | Departure | Ruling |
+|---|---|---|
+| 1 | No hand; the held name in `ink.pale` only | **Accepted** (the parent's override). Ruling 1. The §9 note in my spec ("the hand marks the held skill only") is void; "the hand nowhere" from round 1 stands |
+| 2 | The floor rises: 200 high 255 → 591; 260 high 204 → 255; 160 high without the HUD 244 → 342 | **Accepted** (the parent ruled option A). Cost: a panel 200 high now needs 591 wide for the full form. No target size is affected. I did not check the FLOOR table against pixels |
+| 3 | Thor row form: the names go behind a `Fusion >` row where the tier does not fit | **Accepted.** This is the ladder's overflow step. No capability leaves |
+| 4 | Off the target sizes, the margin may be `share` + (flexible gaps − 1) | **Accepted.** At the three target sizes the margin keeps `share` + 1 |
+| 5 | `Antidote` at a line's first or last place: unreachable on the Thor | **Accepted.** The reasoning holds: with every earlier name learned, line 1 ends at x 230, and the 58 columns left take any name. 480 and strip: `page27-beside` shows it at the end of line 2. The strip still does not show it (finding 1) |
+| 6 | Transient cases (standby under 1 s, page close on an item event, rings at 480 and strip) as tick tests and filmstrips, not stills | **Accepted.** `strip-standby-short` shows no change in 0.8 s; `strip-ring` and `strip-skill` show a 3-cell ring round exactly the unit |
+| 7 | Times 05:45, 06:00, 18:00 folded into `skills12`, `nobag`, `tired70` | **Accepted.** Seen: the marker over the morning span at 05:45, on the 6 h tick at 06:00, on the 18 h tick at 18:00 (on the 480 column, where `18` gives way, the marker and the span edge carry the hour) |
+| 8 | The `Fusion >` row's place not measured on pixels | **Rejected.** Finding 1 shows why: a check that reads the plan, not the pixels, passed a page that was never drawn. Measure the row's first ink (word and count) on the stills against the plan's row, in every state that has the row |
+| 9 | `SCOPE-QUESTIONS` date 2026-12-09 | **Accepted.** My date was wrong |
+| 10 | `capture.py` settle bug fixed | **Accepted.** One more capture bug remains (finding 1) |
+
+### Reading of A17 (HANDOFF-polish4.md)
+
+**Accepted.** `a17()` reads the longest empty run between the first and last ink of each text
+row, which is the spec's reading: the run after the last ink is exempt. Treating the Fusion tier
+as one band is right: its lines are one paragraph, and the 6-column word gap is far under every
+limit. Measured by the check: clock line 11 at every size; the worst rows are Thor 18, 480 20 and
+strip 38, all under their limits (48, 24, 102).
+
+### Findings, ranked
+
+**1. P1 (blocks A20). The strip page was never rendered.** `page12-strip`, `page27-strip`.
+
+- Evidence: `compare -metric AE` gives 0 differing pixels between `page12-strip` and
+  `skills12-strip`, and between `page27-strip` and `full-strip`. `page12-beside` differs from
+  `skills12-beside` in 117685 px, as it should. The logic draws the strip page: `inspect()` with
+  `fusion = true` at 1320×260 puts `Fusion:` and the names in the box x 138, y 55, 240×64, 5
+  lines from y 55 to y 95 for `full`.
+- Cause (inferred from `tests/capture.py`): `stills()` groups cases by (session, second, extra,
+  settle, click), so `page27-beside` and `page27-strip` share one companion process. The first
+  tap opens the page at 480×1080. The window is then resized to 1320×260 with the page still
+  open, and the second tap lands on the open page's `close` target. The still shows the closed
+  strip.
+- A21's handoff line "the open page's first row on the page's top, 144 and 55" is true on the
+  strip only because the closed quiet tier's first row is also y 55. It proves nothing there.
+- Fix: put the size in the group key when a case has a click (or send `page close` before each
+  tap). Render the two strip page stills again. Add to A21: inside the page box, each `page*`
+  still differs from its closed twin, and the box holds `Fusion:` in `ink.pale` on its first row
+  (strip: y 55, x 138; 480: y 144, x 8).
+- Then show me `page27-strip`: `Antidote` must end line 1 of the strip page (departure 5).
+
+**2. P2. Put the chevron at the end of the `Fusion >` row.** `ideal-beside`, `ideal-strip`, and every
+state with the row.
+
+- Change: the row is `Fusion`, then the count, then `>`. The `>` is right-aligned: its last
+  outline column on the finds column's end (480: x 151; strip: x 377). The count is right-aligned
+  with its last outline column 7 columns before the `>`'s first outline column (6 empty columns).
+  With the narrow `>` (right 5 in `font.json`), expect the `>` on x 146–151 and the count ending
+  on x 139 (480); the `>` on x 372–377 and the count ending on x 365 (strip). The plan wins if a
+  column differs.
+- Ink: `Fusion` stays `ink.pale`; the count stays gold; the `>` goes from `ink.quiet` to
+  `ink.pale`. The pale `>` is the brightest mark at the row's end, where the thumb goes.
+- The tap target does not change: the whole row, at least 48 screen px tall.
+- Copy: no new words.
+- Checks: A18 gets one exemption: the `Fusion >` row's count ends on its own column (x 139 /
+  x 365), not on the counts' column. The row is a control, not a find, and its different end says
+  so. A19: `>` is named by `Fusion` on its row. A11: no change.
+- Cost: the counts no longer share one right edge on these two sizes; the Fusion count stands
+  7 columns in. The player compares find counts, not the skill count with them, so I accept it.
+  A single chevron still does not promise discovery (ruling 2).
+- Rejected: a frame round the row (it would look like the change ring, which means "changed"),
+  a filled box (round 5: do not win space back with boxes), the hand (the parent's override).
+
+**3. P3. `DIRECTION.md` motion table, row "Standby".** It says "frozen; no change after the entry
+frame". Since round 5, the clock turns quiet and `Standby` shows after 1 s. Change the row to
+"frozen for 1 s, then the clock quiet and `Standby` in one cut (see the round-5 rows)". The
+`strip-standby` filmstrip (43.8–44.6 s) ends before the 1 s hold, so it now shows the same thing
+as `strip-standby-short`. Either extend it to 45.4 s or drop it in favour of
+`strip-standby-enter`.
+
+**4. P3. The Fusion tier floats on the Thor in early states.** `ideal-thor`, the take from 1 s to
+20 s. With 1–6 names the tier is one line with 28 black rows above it (window bottom y 192 in
+`ideal`, tier y 221) and 41 below. This is the price of the 27-name room and the frame that does
+not move, which I chose in the spec. **No change.** I record it so that Simon hears it from us
+first: the black under the window in `ideal-thor` is the room for the names still to come.
+
+### Stress set, every case at each target size (A20)
+
+| Case | Still | Thor | 480 column | Strip |
+|---|---|---|---|---|
+| §11 cases from round 4 | the same stills | ✓ (frame, clock line, ruler, window and quiet tier as before) | ✓ | ✓ |
+| Skills 0 | `noclock-*`, `tired70-*`, `empty-*` | no tier, rows black; HUD `Fusion` ✓ | no row ✓ | no cell ✓ |
+| Skills 1, held | `one-*` | `Fusion: Shrink`, `Shrink` pale ✓ | `Fusion > 1` ✓ | ✓ |
+| Skills 1, none held | `nobag-*` | `Shrink` quiet; HUD `Fusion` ✓ | `Fusion > 1` ✓ | ✓ |
+| Skills 12 | `skills12-*`, `page12-*` | 2 lines; `Rip-off` pale, not broken ✓ | `Fusion > 12`; page 4 lines ✓ | `Fusion > 12` ✓; **page not rendered** ✗ |
+| Skills 27 | `full-*`, `page27-*` | 4 lines, `Antidote` pale; gaps 9 ✓ | `Fusion > 27`; page 9 lines, `Antidote` ends line 2 ✓ | `Fusion > 27` ✓; **page not rendered** ✗ |
+| `B.O.`, `3-Way`, `D-kick` | `skills12-*`, `full-*` | not broken ✓ | ✓ | ✓ (closed) |
+| Fusion page open | `page*-*` | — | window and finds hidden; HUD and day unchanged ✓ | ✗ (finding 1) |
+| Standby after 1 s | `standby-*` | quiet clock + `Standby` at x 166 ✓ | quiet clock only ✓ | quiet clock + `Standby` at x 293 ✓ |
+| Standby under 1 s | `strip-standby-short` | no change ✓ | (tick test) | (tick test) |
+| Standby, no clock | `sbnoclock-*` | `--:--` quiet + `Standby` ✓ | `--:--` ✓ | `--:--` + `Standby` ✓ |
+| Times 05:45, 06:00, 18:00, 23:45 | `skills12`, `nobag`, `tired70`, `one` | ✓ | ✓ (`18` gives way; the marker sits on the span edge) | ✓ |
+| Night span, `Night?` | every state | ✓ | ✓ | ✓ |
+| Change rings | `strip-ring`, `strip-skill`, the take | a count; `Stun` in the middle: only it rings, 3 cells ✓ | (tick test) | (tick test) |
+| Reduced motion | `reduced-1240x1080.mp4` | no ring; standby and cuts as specified ✓ | | |
+
+### What must not be lost
+
+The one grid, the single window, the words beside every mark and the frame that does not move.
+The held skill stays a quiet link to the HUD, not a cursor. Fix the strip page capture first; it
+is the only thing between this build and Simon.
