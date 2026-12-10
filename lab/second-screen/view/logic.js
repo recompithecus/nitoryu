@@ -1,11 +1,14 @@
 // Brave Fencer Musashi second screen: MOCK-UP view logic (docs/UI-DIRECTION.md, as changed by
-// docs/UI-CRITIQUE.md "Round 2 (direction review)"). tick(state, env) gets the newest feed line
-// (docs/FEED.md) and the window size; it returns the properties of Main in main.slint, which only
-// draws. Everything is laid out on one native canvas in whole native px and drawn at one integer
-// scale S (§4.1): plan(w, h, hud, content) picks S, the form and the ladder step from the size;
-// the content then places the tiers. Every edge sits on the S grid.
+// docs/UI-CRITIQUE.md rounds 2 and 3). tick(state, env) gets the newest feed line (docs/FEED.md)
+// and the window size; it returns the properties of Main in main.slint, which only draws.
+// Everything is laid out on one native canvas in whole native px and drawn at one integer scale
+// S (§4.1). plan(w, h, hud) picks S, the form, the ladder step and every position from the size
+// alone: the frame is the layout of the fullest content (critique r3, decision 1). The content
+// only sizes the window (its caption rows grow it down into black kept for them) and fills the
+// quiet tier's rows from its fixed first row. Every edge sits on the S grid.
 
 const MOTION = true;  // false: every move shows its end state at once (reduced motion)
+const HUD = true;     // false: no HUD band; frees its 42 native rows (the remedy below the floor)
 
 // ---- Tokens (§4.2) -------------------------------------------------------------------------
 const T = {
@@ -27,6 +30,7 @@ const K = {
     HUD_H: 40, HUD_L: 122, HUD_R: 123, HUD_PAIR: 2,
     WIN_W: 134, WIN_BASE: 63, WIN_BARE: 67, TITLE: 13, CAP_MAX: 3, WELLS_W: 118, WELL_PITCH: 20,
     ROW: 14, QUIET_PAD: 4, QUIET_MIN: 96, QUIET_GAP: 16, FIND_MIN: 92, FIND_GAP: 6, ICON_GAP: 3,
+    FIND_GUTTER: 32,                  // the strip's gutter between its two finds columns (r3, fix 3)
     TAB_H: 14, HIT: 48, STALE_S: 5, FLASH_S: 2 / 30, MOVE_S: 0.4,
     TIRED_W: 82, TIRED_TXT: 33, GAUGE: 49, OVERHANG: 4, // "Tired" (31) + 2 + gauge; the marker's half width
 };
@@ -52,10 +56,12 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // ---- Layout --------------------------------------------------------------------------------
 // The content that sizes the lower tiers: perishable foods (caption rows, at most 3), finds,
 // an equipped scroll (the Lumina row) and the other found scrolls. REF is the fullest content
-// with one caption row: S, the form, the pitch and the clock are chosen against it, so they
-// depend on the size alone and the hero never changes size with the state (critique r2,
-// defect 1; caption rows yield to 1 before the clock shrinks).
+// with one caption row: S, the form, the pitch and the clock are chosen against it (critique r2,
+// departure 7; caption rows yield to 1 before the clock shrinks). FULL is the fullest content:
+// its layout is the frame, and every position of every state comes from it (critique r3,
+// decision 1). No content needs more rows than FULL: 5 scrolls fill as many rows unequipped.
 const REF = { perish: 1, finds: 5, equipped: true, others: 4 };
+const FULL = { perish: K.CAP_MAX, finds: 5, equipped: true, others: 4 };
 const winH = (k, titled = true) => (k > 0 ? K.WIN_BASE + K.ROW * k : K.WIN_BARE) - (titled ? 0 : K.TITLE);
 
 // The quiet tier: the Lumina row, the other scrolls 2 a row per finds column, then the finds
@@ -92,16 +98,17 @@ function* ladder() {
 }
 
 // The day tier's parts, relative to the canvas: clock, tiredness text and gauge, ruler, labels.
-// Inline, the tiredness sits right-aligned to the ruler's end on the clock's last text row; on
-// its own row, the gauge runs to the ruler's end.
+// The tiredness unit (`Tired`, 2 px, the 49-wide gauge: 82) is right-aligned to the ruler's end,
+// on the clock's last text row (inline) or on its own row: one gauge length at every size
+// (critique r3, fix 4).
 function dayParts(d, x, y) {
     const ch = clockH(d.m), clock = box(x, y, clockW(d.m), ch);
     const tiredY = d.inline ? y + ch - 8 : y + ch + 4;
-    const tiredX = d.inline ? x + d.cw - K.TIRED_W : x;
+    const tiredX = x + d.cw - K.TIRED_W;
     const rulerY = y + ch + 4 + (d.inline ? 0 : 12);
     return {
         clock, tired: box(tiredX, tiredY, 31, 8),
-        gauge: box(tiredX + K.TIRED_TXT, tiredY + 2, d.inline ? K.GAUGE : d.cw - K.TIRED_TXT, 4),
+        gauge: box(tiredX + K.TIRED_TXT, tiredY + 2, K.GAUGE, 4),
         ruler: box(x, rulerY, 24 * d.p, 8), labels: box(x, rulerY + 10, 24 * d.p, 8),
         box: box(x - K.OVERHANG, y, d.w, d.h),
     };
@@ -200,13 +207,13 @@ function fit(form, W, H, hud, G = K.GAP) {
     return null;
 }
 
-const planCache = new Map();
-// plan(w, h, hud, c): S, the native canvas, the form and every block's box in native px. Pure.
-// S, the form, the pitch, the tiredness place and the clock come from the size alone (REF).
-function plan(w, h, hud = true, c = REF) {
-    const cc = { perish: Math.min(c.perish, K.CAP_MAX), finds: c.finds, equipped: !!c.equipped, others: c.others };
-    const key = `${w}x${h}${hud}|${cc.perish}|${cc.finds}|${cc.equipped}|${cc.others}`;
-    if (planCache.has(key)) return planCache.get(key);
+const frameCache = new Map();
+// The frame at a size (critique r3, decision 1): S, the native canvas, the form, the pitch, the
+// tiredness place and the clock (picked against REF), and every block's box in native px, laid
+// out for FULL. kMax: the caption rows the frame holds with every gap at 8 or more. Pure.
+function frame(w, h, hud) {
+    const key = `${w}x${h}${hud}`;
+    if (frameCache.has(key)) return frameCache.get(key);
     let pick = null;
     for (let S = K.S_MAX; S >= 1 && !pick; S--) {
         const W = Math.floor(w / S), H = Math.floor(h / S);
@@ -231,9 +238,32 @@ function plan(w, h, hud = true, c = REF) {
     // Smaller still: below the floor, the pages rung is drawn as is and the window cuts it.
     const cut = !pick;
     if (cut) pick = { form: 'pages', d: dayBlock(2, 5, false), S: 1, G: 2 };
-    const out = place(pick, w, h, hud, cc, cut);
-    planCache.set(key, out);
+    const out = place(pick, w, h, hud, FULL, cut);
+    out.kMax = out.k;
+    frameCache.set(key, out);
     return out;
+}
+
+// plan(w, h, hud, c): the frame, with the window sized to c's caption rows (at most kMax; a row
+// that comes grows the window down into black kept for it) and the quiet tier to c's rows,
+// which fill down from its fixed first row. No position depends on c. Pure.
+function plan(w, h, hud = true, c = FULL) {
+    const f = frame(w, h, hud);
+    const perish = Math.min(c.perish, K.CAP_MAX), k = perish > 0 ? Math.min(perish, f.kMax) : 0;
+    const q = quietRows({ finds: c.finds, equipped: !!c.equipped, others: c.others }, f.form);
+    return { ...f, k, window: { ...f.window, h: winH(k, f.form !== 'pages') },
+        quietL: { ...f.quietL, ...q }, quiet: { ...f.quiet, h: q.h } };
+}
+
+// The quiet tier's grid (critique r3, fixes 2 and 3): the finds columns (one; two on the strip,
+// 104 + 32 + 104 there, the gutter yielding to 6 when narrower), and two scroll columns in each:
+// the column's start and its middle (on one column, the middle of two halves 6 apart).
+function quietGrid(x, w, findCols) {
+    const two = findCols > 1;
+    const fw = two ? Math.max(K.FIND_MIN, Math.floor((w - K.FIND_GUTTER) / 2)) : w;
+    const finds = two ? [x, x + w - fw] : [x];
+    const half = two ? Math.floor(fw / 2) : Math.floor((fw + K.FIND_GAP) / 2);
+    return { fw, finds, scrolls: finds.flatMap(fx => [fx, fx + half]) };
 }
 
 function place({ form, d, S, G }, w, h, hud, c, cut) {
@@ -242,6 +272,7 @@ function place({ form, d, S, G }, w, h, hud, c, cut) {
     const L = layout(form, d, W, H, hud, c, G, true);
     const p = { S, W, H, ox, oy, form, hud, G, m: d.m, pitch: d.p, inline: d.inline, tabs: [], ...L };
     if (cut) p.cut = true;
+    p.grid = quietGrid(p.quiet.x, p.quiet.w, p.quietL.findCols);
     const titled = form !== 'pages';
     p.wells = { x: p.window.x + Math.floor((p.window.w - K.WELLS_W) / 2), y: p.window.y + (titled ? 21 : 8), pitch: K.WELL_PITCH };
     if (form === 'pages') {
@@ -373,10 +404,10 @@ function drawHud(p, m, o) {
     mark(o, 'hudR', 'money glyph', box(R.x, R.y + 12, 8, 8));
     txtRight(o, 'hudR', String(m.money), R.x + 80, R.y + 12, 'pale');
     txt(o, 'hudR', cut(m.skill, 10), R.x, R.y + 22, 'blue');
-    if (m.day != null) {
-        txt(o, 'hudR', 'Day:', R.x, R.y + 32, 'gold', NARROW);
-        txtRight(o, 'hudR', `${m.day} ${m.dow}`, R.x + 82, R.y + 32, 'gold', NARROW);  // g1: 3 px past the money digits
-    }
+    // The Day row stays without a clock: `--` in ink.quiet, the clock's sentinel (critique r3, fix 6).
+    txt(o, 'hudR', 'Day:', R.x, R.y + 32, 'gold', NARROW);
+    if (m.day != null) txtRight(o, 'hudR', `${m.day} ${m.dow}`, R.x + 82, R.y + 32, 'gold', NARROW);  // g1: 3 px past the money digits
+    else txtRight(o, 'hudR', '--', R.x + 82, R.y + 32, 'quiet', NARROW);
     icon(o, 'hudR', 'portrait', R.x + 84, R.y, 39, 39, 'the HUD dial');
 }
 
@@ -427,35 +458,33 @@ function drawWindow(p, m, o) {
     }
 }
 
-// The quiet tier (critique r2, defect 3): `Lumina:`, then the equipped scroll's glyph-icon and name
-// in ink.pale, right-aligned to the column's edge like a count; the other scrolls by name in
-// ink.quiet, 2 a row per finds column; then the finds (glyph-icon, word, gold count right-aligned
-// to the column's edge). The narrow face throughout.
+// The quiet tier, on its grid (p.grid; critique r3, fixes 2 and 3): `Lumina:` on scroll column
+// 1 and the equipped scroll's glyph-icon and name in ink.pale on scroll column 2; the other
+// scrolls by name in ink.quiet, one a scroll column; then the finds (glyph-icon, word, gold count
+// right-aligned to the finds column's end). Rows fill down from the tier's fixed first row. The
+// narrow face throughout.
 function drawQuiet(p, m, o) {
-    const b = p.quiet, q = p.quietL;
+    const b = p.quiet, q = p.quietL, g = p.grid;
     if (!q.rows) return;
     let y = b.y, rest = m.scrolls;
     const named = (k, x, yy, ink) => {
         icon(o, 'quiet', `scroll-${k}`, x, yy, 8, 8);
         txt(o, 'quiet', SCROLLS[k], x + 8 + K.ICON_GAP, yy, ink, NARROW);
     };
-    if (m.equipped) {   // the label left, the value (the equipped scroll) right, as the finds rows
-        txt(o, 'quiet', 'Lumina:', b.x, y, 'pale', NARROW);
-        named(m.equipped, b.x + b.w - 8 - K.ICON_GAP - runW(SCROLLS[m.equipped], NARROW), y, 'pale');
+    if (m.equipped) {
+        txt(o, 'quiet', 'Lumina:', g.scrolls[0], y, 'pale', NARROW);
+        named(m.equipped, g.scrolls[1], y, 'pale');
         rest = m.scrolls.slice(1);
         y += K.ROW;
     }
-    const pitch = Math.floor((b.w + K.FIND_GAP) / q.perRow);
-    rest.forEach((k, i) => named(k, b.x + (i % q.perRow) * pitch, y + Math.floor(i / q.perRow) * K.ROW, 'quiet'));
+    rest.forEach((k, i) => named(k, g.scrolls[i % q.perRow], y + Math.floor(i / q.perRow) * K.ROW, 'quiet'));
     y += Math.ceil(rest.length / q.perRow) * K.ROW;
-    const fw = Math.floor((b.w - (q.findCols - 1) * K.FIND_GAP) / q.findCols);
     const rows = Math.ceil(m.finds.length / q.findCols);
     m.finds.forEach((f, i) => {
-        const c = Math.floor(i / rows);
-        const x = c === q.findCols - 1 ? b.x + b.w - fw : b.x + c * (fw + K.FIND_GAP), fy = y + (i - c * rows) * K.ROW;
+        const c = Math.floor(i / rows), x = g.finds[c], fy = y + (i - c * rows) * K.ROW;
         icon(o, 'quiet', `find-${FIND_ART[f.k]}`, x, fy, 8, 8);
         txt(o, 'quiet', f.word, x + 8 + K.ICON_GAP, fy, 'pale', NARROW);
-        txtRight(o, 'quiet', String(f.n), x + fw, fy, 'gold');
+        txtRight(o, 'quiet', String(f.n), x + g.fw, fy, 'gold');
     });
 }
 
@@ -590,7 +619,7 @@ function tick(state, env) {
     else if (mem.discAt == null) mem.discAt = t;
     const stale = mem.discAt != null && t - mem.discAt >= K.STALE_S;
 
-    const p = plan(env.w, env.h, true, content(m));
+    const p = plan(env.w, env.h, HUD, content(m));
     const key = `${size}|${mem.page}|${JSON.stringify(m)}`;
     if (mem.cache.key !== key) mem.cache = { key, o: drawStatic(p, m, mem.page) };
     const o = mem.cache.o;
@@ -617,7 +646,7 @@ const clockText = min => `${two(Math.floor(min / 60))}:${two(min % 60)}`;
 
 // For tests (node): the visible strings at rest, and the drawing, for one state and size.
 function inspect(state, w, h, page = 'items') {
-    const m = model(state), p = plan(w, h, true, content(m)), o = drawStatic(p, m, page);
+    const m = model(state), p = plan(w, h, HUD, content(m)), o = drawStatic(p, m, page);
     const clock = m.min == null ? '--:--' : clockText(m.min);
     return { plan: p, model: m, strings: [clock, ...o.strings], static: o };
 }
@@ -627,4 +656,4 @@ const palette = () => [
     T.hp, T.miss, T.bp, T.frame, ...T.gold, T.rivet, T.well, T.rim, T.rimIn, T.slot, T.tired, T.flash,
 ];
 
-if (typeof module !== 'undefined') module.exports = { plan, model, content, tick, on, reset, inspect, palette, K, T, REF, markerX, runW, RIGHT, CLOCK_LEAD };
+if (typeof module !== 'undefined') module.exports = { plan, model, content, tick, on, reset, inspect, palette, K, T, REF, FULL, markerX, runW, RIGHT, CLOCK_LEAD };
