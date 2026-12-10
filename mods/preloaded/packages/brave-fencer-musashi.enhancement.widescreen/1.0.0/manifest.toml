@@ -38,3 +38,10 @@ label = "Fit to window"
 [[plugin]]
 feature = "widescreen"
 id = "bfm.widescreen"
+
+# Second registration slot for the plugin's guarded instruction hooks: where
+# two areas hold different screen-X rejects at one address, the second word
+# registers under this id (one hook per address and id).
+[[plugin]]
+feature = "widescreen"
+id = "bfm.widescreen.alt"

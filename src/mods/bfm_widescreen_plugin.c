@@ -8,10 +8,11 @@
  * game keeps its original 4:3 picture.
  *
  * The rest of the widening is per-game config in game.toml [widescreen] and
- * three plugin pieces below: an entry hook on the object visibility test, a
- * wrap of the field overlay's terrain footprint function, and a VBlank pass
- * that docks the HUD. Each is identity while the display aspect is 4:3: the
- * live widescreen margin is then 0.
+ * the plugin pieces below: an entry hook on the object visibility test,
+ * guarded instruction hooks on every area overlay's terrain screen-X rejects,
+ * a wrap of the map-tile overlays' terrain footprint function and a VBlank
+ * pass that docks the HUD. Each is identity while the display aspect is 4:3: the live widescreen
+ * margin is then 0.
  */
 #include "mod_plugins.h"
 #include "cpu_state.h"
@@ -54,8 +55,9 @@ static void bfm_visible_test_entry(CPUState* cpu, uint32_t address) {
 }
 
 /*
- * 0x8017C294 in the field overlay (Chapter 1 forest; not in the main EXE):
- * the terrain renderer (0x8017C974) asks it for the ground footprint of the
+ * The terrain footprint (map-tile overlays, not in the main EXE; in the
+ * Chapter 1 forest 0x8017C294, called by the renderer 0x8017C974): the
+ * terrain renderer asks it for the ground footprint of the
  * view. a0 points at the view's screen rectangle, signed halfwords
  * {x, y, w, h} = {-160, -120, 320, 240} at 0x801DA9A0; the function casts
  * the four corners onto the ground and returns the footprint's world
@@ -68,7 +70,16 @@ static void bfm_visible_test_entry(CPUState* cpu, uint32_t address) {
  * the override has returned). The residency guard declines the call when
  * another overlay holds other code at this address.
  */
-#define BFM_FOOTPRINT 0x8017C294u
+/* The same function sits at one of six addresses, by overlay family (map-tile
+ * overlays only; the other terrain renderers walk every map part and need no
+ * footprint). At each address only these overlays hold this prologue: ov_SC01_077
+ * and ov_SC03_030 at 0x8017C294; SC01_080, SC02_004, SC03_007, SC03_012,
+ * SC03_023, SC07_010 at 0x8017BEBC; SC02_000, SC02_003 at 0x8017CE58; SC02_005
+ * at 0x8017C8B0; SC03_003, SC03_126, SC04_021, SC05_019 at 0x8017C014; SC03_028
+ * at 0x8017D8B8. */
+static const uint32_t k_footprints[6] = {
+    0x8017C294u, 0x8017BEBCu, 0x8017CE58u, 0x8017C8B0u, 0x8017C014u, 0x8017D8B8u,
+};
 static const uint32_t k_footprint_words[3] = {
     0x27BDFEC8u, /* addiu sp,sp,-0x138 */
     0xAFBE0130u, /* sw fp,0x130(sp) */
@@ -127,6 +138,61 @@ static void bfm_tag_hud(void) {
     }
 }
 
+/*
+ * Terrain screen-X rejects in the area overlays. Every area overlay's terrain
+ * renderer (map-tile, part-list and light variants; 140 of the 218 code
+ * binaries) projects a block's or polygon's corners and drops it when its
+ * rightmost X is left of the screen (slti ...,-0xA0) or its leftmost X is right
+ * of it (slti ...,0xA1). The overlays share one load slot, so one address holds
+ * different code in different areas: an address-only site would also change
+ * unrelated compares (slti v0,v1,8 and the like) in other areas. Each hook is
+ * therefore keyed by its full instruction word (the runtime checks it against
+ * the registration and live RAM), and a consumer hook also checks the slti word
+ * before it.
+ *
+ * slti rt==rs (rt = rs < imm): before it runs, rs moves by the margin toward
+ * the screen (+m for the left bound, -m for the right one); the slti then
+ * overwrites it, so nothing else sees the change.
+ * slti rt!=rs, consumed by the next branch: before the branch, rt becomes
+ * rs < imm - m (left) or rs < imm + m (right).
+ */
+typedef struct {
+    uint32_t hook, hook_word, slti, slti_word;
+} BfmCullSite;
+#include "bfm_widescreen_cull_sites.h"
+
+static const BfmCullSite* bfm_cull_site(uint32_t hook, uint32_t word) {
+    uint32_t lo = 0, hi = BFM_CULL_SITE_COUNT;
+    while (lo < hi) {
+        const uint32_t mid = (lo + hi) / 2u;
+        const BfmCullSite* s = &k_cull_sites[mid];
+        if (s->hook < hook || (s->hook == hook && s->hook_word < word)) lo = mid + 1u;
+        else hi = mid;
+    }
+    if (lo < BFM_CULL_SITE_COUNT && k_cull_sites[lo].hook == hook &&
+        k_cull_sites[lo].hook_word == word) return &k_cull_sites[lo];
+    return NULL;
+}
+
+static void bfm_cull_hook(CPUState* cpu, uint32_t address) {
+    const int32_t margin = psx_mod_widescreen_x_margin();
+    if (margin <= 0) return;
+    const BfmCullSite* s = bfm_cull_site(address, psx_mod_read_word(address));
+    if (!s) return;
+    const uint32_t rs = (s->slti_word >> 21) & 31u, rt = (s->slti_word >> 16) & 31u;
+    const int32_t imm = (int16_t)(s->slti_word & 0xFFFFu);
+    if (s->hook == s->slti) {
+        if (rs != rt || rs == 0) return;
+        cpu->gpr[rs] = (uint32_t)((int32_t)cpu->gpr[rs] + (imm < 0 ? margin : -margin));
+    } else {
+        if (s->hook != s->slti + 4u || rt == 0 ||
+            psx_mod_read_word(s->slti) != s->slti_word) return;
+        const int32_t bound = imm < 0 ? imm - margin : imm + margin;
+        cpu->gpr[rt] = (int32_t)cpu->gpr[rs] < bound ? 1u : 0u;
+    }
+    psx_mod_counter_add("bfm.widescreen.cull_widened", 1);
+}
+
 static void bfm_widescreen_activate(void) {
     char aspect[16] = "";
     (void)psx_mod_current_option_value("aspect", aspect, sizeof aspect);
@@ -149,7 +215,20 @@ PSX_MOD_CONSTRUCTOR(bfm_register_widescreen_plugin) {
     (void)psx_mod_register_function_entry_plugin(
         "bfm.widescreen", BFM_VISIBLE_TEST, bfm_visible_test_entry);
     (void)psx_mod_register_vblank_plugin("bfm.widescreen", bfm_tag_hud);
-    (void)psx_mod_register_function_override(
-        "bfm.widescreen:footprint", BFM_FOOTPRINT, bfm_footprint_wrap,
-        k_footprint_words, 3, FO_CREDIT_SELF);
+    for (unsigned i = 0; i < sizeof k_footprints / sizeof k_footprints[0]; ++i)
+        (void)psx_mod_register_function_override(
+            "bfm.widescreen:footprint", k_footprints[i], bfm_footprint_wrap,
+            k_footprint_words, 3, FO_CREDIT_SELF);
+    /* One registration per address and plugin id: the second word at an
+     * address goes under the package's second plugin id. */
+    unsigned failed = 0;
+    for (uint32_t i = 0; i < BFM_CULL_SITE_COUNT; ++i) {
+        const BfmCullSite* s = &k_cull_sites[i];
+        const int alt = i > 0 && k_cull_sites[i - 1].hook == s->hook;
+        if (!psx_mod_register_instruction_plugin(alt ? "bfm.widescreen.alt" : "bfm.widescreen",
+                                                 s->hook, s->hook_word, bfm_cull_hook))
+            ++failed;
+    }
+    if (failed)
+        fprintf(stderr, "brave-fencer-musashi: %u cull hooks not registered\n", failed);
 }
