@@ -692,3 +692,141 @@ If Simon asks for it back, it goes inside the ruler and its label row. It needs 
 
 The hero clock, the one column on x 11 and x 298, the single window and the words beside
 every mark are now right. Fix the frame and the alignments without trading any of them.
+
+## Round 4 (direction review)
+
+Reviewer: direction. Date: 2026-12-10. Commits reviewed: `2903a61..968ee30` (fix round 3).
+This section is the newer instruction. Where it disagrees with round 3, follow this section.
+
+What I looked at, as copies under `~/.cache/r4/` (the read tool can return stale images):
+
+- All 37 files in `docs/mockup/`: the 27 state stills (`ideal`, `full`, `standby`, `noclock`,
+  `nobag`, `error`, `empty`, `one`, `tired70` at `-thor`, `-beside` and `-strip`), `ideal-tiny`,
+  the 7 filmstrips, `take-1240x1080.mp4` (20 frames, 1 s to 48.5 s, and the moments 15.5/15.7,
+  26.5/26.7, 32.4/32.7, 38.4/38.8 s), two frames of `take-1240x1080.gif`, and 6 frames of
+  `reduced-1240x1080.mp4`.
+- Native crops of the `ideal-thor` caption row and quiet tier, point-sampled at S = 4.
+- `docs/HANDOFF-fix3.md`, `docs/DIRECTION.md`, `view/logic.js` (`quietGrid`, `K`).
+- Two checks of my own on the take (every decoded frame, 1472 at 30 fps cfr):
+  - The panel's edges: the clock's top and first column, the ruler's top, the window's top and
+    left edge, the quiet tier's first row and first column. Each has one value in all 1367 frames
+    that show the panel (the quiet tier: in the 1109 frames that show it). This confirms A21.
+  - The quiet tier's row bands over time: 8.60 s one row; 20.60 s five rows; 38.60 s six rows;
+    the first row stays on y 154 (my threshold reads 1 row inside the outline) in every frame.
+- The ruler's own top row on the `full` stills: Thor y 107, 480 column y 140, strip y 32. The
+  3 px rows above them (y 106, 139, 31) are the now marker's top.
+
+Nothing was seen on the Thor.
+
+### Verdict
+
+| Check | Result |
+|---|---|
+| A15 | **Pass.** I put my name on `ideal-thor`. The eye lands on `19:45`, then the marker on the ruler, then the window, then the quiet tier. Every tier stands on the one column (x 11 and x 298). The scroll grid holds (x 161 and x 233), `Ol' Bread` reads as two words, and the frame holds still over the whole take. The six round-3 fixes are in the pixels, not only in the handoff. The four findings below are P3 polish. None of them is on the hierarchy, the grid or the hero, and none blocks A15. |
+| A20 | **Pass.** Every §11 case at the three target sizes (table below). The frame holds in every case: the same clock top, ruler, window top and quiet-tier first row in all 9 states at each size. |
+
+### Departures (HANDOFF-fix3.md)
+
+| # | Departure | Ruling |
+|---|---|---|
+| 1 | Ruler y 140 (480) and y 32 (strip), not 139 and 31 | **Accepted.** Measured above: 139 and 31 are the marker's 3 px top. My table read the marker, not the ruler. |
+| 2 | `RIGHT()` per glyph | **Accepted.** On `ideal-thor` the counts `2`, `1`, `1` end on one column. A right-aligned value must end on its own last ink column. |
+| 3 | `const HUD = true` in `view/logic.js` | **Accepted for the mock-up.** Cost: a source constant is not a user setting. If the panel ships, `HUD` becomes a setting with the same default. |
+| 4 | The strip's gutter yields to 6 under a 240-wide tier | **Accepted.** A gap yields before content. Cost: under 240 the count-to-next-column confusion of round 3 fix 3 comes back; no target size is there. |
+| 5 | Apostrophe as a 1 px slant, `.#` over `#.` | **Accepted.** It closes on the `l`. See finding 1 for the gap after it. |
+| 6 | Filmstrips in `docs/mockup/` | **Accepted.** |
+| 7 | `UI-DIRECTION.md` not edited | **Accepted.** It is my document. The record for §10 is here: the `Day:` row with no clock shows `--` in `ink.quiet`, narrow face, right-aligned where the day value ends. |
+
+### Readings of the checks (HANDOFF-fix3.md)
+
+| Check | Reading | Ruling |
+|---|---|---|
+| A17 | 480 tiredness row is one unit; the quiet tier is one band | **Accepted.** These are rules (a) and (b) of round 3. |
+| A18 | 30 stills; the marker's overhang blanked; with no quiet tier the window's own box | **Accepted.** The overhang is a pointer, not a tier edge (`K.OVERHANG`, 4 px). |
+| A21 | Measured on pixels; `--:--` top-ink offset subtracted; the marker-covered ruler end skipped; h264 ink above 18 | **Accepted.** My own pass on the take agrees (0 px). One correction to the handoff's text: the 105 black frames are at the end of the take (45.50–48.97 s, after the feed stops), not before the feed. The mp4 holds 1455 coded frames; a 0.53 s capture stall after frame 1 is filled by the 30 fps decode, which gives the handoff's 1472. Neither changes the result. |
+
+### Ruling: the quiet tier inserts rows; it does not keep empty slots
+
+Round 3 said two things that do not agree: "rows append downward" and "they appear in the same
+place in every state". The build follows the first. At 20.60 s in the take, the first scrolls and
+two find categories arrive in one feed event, and `Bincho` moves from the first row to the third
+(28 native px). The fixed place is the tier's first row and its columns, not each row.
+
+| Option | Cost | Ruling |
+|---|---|---|
+| Rows pack in the fixed order (as built) | a row moves once when a category that sorts above it first appears: at most 6 times in a playthrough, each in the same cut as the rows that arrive | **chosen** |
+| One slot per category, from `full` | holes in the middle of the tier in most states (`tired70-thor`: a blank row between `Minku` and `Armor`); round 1 finding 17 | rejected |
+
+No change to the build or to A21.
+
+### Findings, ranked (P3: polish, after A15; none blocks)
+
+**1. P3. The word gap after `Ol'` is 4 px wider than other word gaps.** `ideal-thor`, `full-*`,
+every caption with `Ol' Bread`.
+
+- Evidence: ink to ink, `'` to `B` is 16 empty columns. `Sour` to `Milk` is 12. At S = 4 the
+  extra 4 columns are 16 screen px; the eye sees `Ol'` and `Bread` a little far apart.
+- Cause: my round-3 fix put the ink in cell columns 1–2 and kept the 8-column advance.
+- Fix: give the apostrophe a 4-column advance in both faces (`make-font.py`, and the text layout
+  if it assumes one advance). The ink stays in columns 1–2. Then `'` to `B` is 12.
+- Cost: the caption face is no longer strictly monospace. Names are left-aligned and times are
+  right-aligned, so no column moves. A18 and A21 do not change.
+
+**2. P3. 480 column, longest value: `Day:` touches `99`.** `full-beside`.
+
+- Evidence: on row y 77–84 the colon's outline ends at x 51 and the `9` starts at x 56: 4 empty
+  columns. The word gap inside the value (`99` to `Skyday`) is 5. The label reads as part of the
+  value. The Thor and the strip keep a full gap.
+- Fix: in `drawHud`, when the gap between the label's last ink and the value's first ink falls
+  under 6 columns, set the day value in the narrow face (the face that `--` already uses).
+- Cost: two faces in one row, only at two-digit days with the longest weekday name. I do not
+  know the game's highest day; if it never reaches 10 with `Skyday`, this case cannot occur.
+
+**3. P3. No clock: `--` ends 1 px short.** `noclock-thor`.
+
+- Evidence: on the `Day:` row, the `n` of `1 Mon` (`ideal-thor`) has its last ink on x 263 and
+  its outline on x 264. The second `-` (`noclock-thor`) has its last ink on x 262 and its outline
+  on x 263. Round 3 fix 6 asked for "right-aligned where the day value ends".
+- Fix: end the `--` on the same last ink column as the day value (x 263 on the Thor), at every
+  size. Check the narrow face's `right` for `-` in `font.json` against the drawn glyph, and add the
+  `Day:` row to A18's column lines for `noclock-*`.
+- Cost: none visible beyond the 1 px; the check is the point, so that the next glyph change cannot
+  move it.
+
+**4. P3. Handoff text.** `HANDOFF-fix3.md`, A21 row: "the rest black before the feed" becomes
+"the rest black after the feed stops (45.50 s on)". No render changes.
+
+### Stress set, every case at each target size (A20)
+
+| §11 case | Still | Thor | 480 column | Strip |
+|---|---|---|---|---|
+| Blank | the take, 45.50 s on | black ✓ | (round 3) ✓ | (round 3) ✓ |
+| Standby | `standby-*`, `strip-standby` | frozen at `20:45`; the frame ✓ | ✓ | ✓ |
+| No clock | `noclock-*` | `--:--` quiet, no marker, no gauge; `Day:` row kept; `--` 1 px short of the value's end (finding 3) | ✓ | ✓ |
+| No bag | `nobag-*` | 12 empty wells; quiet tier on y 153 ✓ | quiet tier on y 251 ✓ | ✓ |
+| Error (stale) | `error-*` | clock flat `ink.quiet`, values kept ✓ | ✓ | ✓ |
+| Items 0 | `empty-*` | 12 empty wells, no caption, no quiet tier ✓ | ✓ | ✓ |
+| Items 1 | `one-*` | `Milk 45m`; the frame ✓ | ✓ | ✓ |
+| Items 12 | `full-*` | 12 icons, 3 caption rows, `Rotbread...` ✓ | `k = 1` ✓ | 3 rows ✓ |
+| Finds 0 / 99 | `empty-*`, `full-*` | absent / five rows, counts end on x 298 ✓ | ✓ | two columns, counts end on x 241 and x 377 ✓ |
+| Scrolls 0 / 5 | `empty-*`, `full-*` | absent / `Lumina:` and 4 on x 161 and x 233 ✓ | ✓ | x 138, 190, 274, 326 ✓ |
+| Longest values | `full-*` | ✓ | `Day:99` crowded (finding 2) | ✓ |
+| HP 0, BP 0 | `empty-*` | ✓ | ✓ | ✓ |
+| Tiredness 0, 69, 70, 100 | `empty`, `strip-tired70`, `tired70`, `full` | ✓ | the 82-wide unit, x 70–151 ✓ | ✓ |
+| Time 00:00, 23:45 | `empty-*`, `one-*` | marker on the left stud and the right end ✓ | ✓ | ✓ |
+| Pages rung | `ideal-tiny` | — | — | — (180×320: `ITEMS` / `FOUND` tabs, window shown ✓) |
+| Reduced motion | `reduced-1240x1080.mp4`, `strip-reduced-newday` | no flash, marker in one step ✓ | | |
+
+### The builder's open items
+
+1. The well flash at 3, 3, 2 cells: **accepted** inside A12's one-cell tolerance. Measure it
+   again on the Thor; the 60 Hz panel there has no capture-phase error.
+2. Nothing checked on the Thor: **the next step.** Run the panel on the Thor at 1240×1080,
+   photograph `ideal` and one caption change, and check the frame and the ink colours on its
+   screen.
+3. `ideal-portrait` and `ideal-phone` gaps: unchanged from round 3; not target sizes.
+
+### What must not be lost
+
+The hero clock, the one column, the single window, the words beside every mark, and a frame
+that does not move. Findings 1–4 are polish; make them without touching any of these.
