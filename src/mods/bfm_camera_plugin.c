@@ -38,9 +38,10 @@
  * the yaw back to the game. A game write to the camera (an area change, a
  * scene) also hands it back, and resets the tilt.
  *
- * Tilt range: 0x155 (30 degrees down) to 0x3A0 (82 degrees). 0x155 is the
- * lowest pitch the game's own field cameras use; lower puts the camera inside
- * roofs and walls (there is no camera collision). Near 90 degrees the view and
+ * Tilt range: 0x1C7 (40 degrees down) to 0x3A0 (82 degrees); the towns
+ * start at 0x238 (50 degrees). 0x1C7 is the game's default field-camera
+ * pitch. The game has no camera collision: lower, the camera enters roofs
+ * next to it (seen at 0x155 in Grillin' Village). Near 90 degrees the view and
  * reference points coincide on the ground plane and the game's
  * camera-relative movement loses its heading.
  *
@@ -64,7 +65,7 @@
 #define ANGLE_ONE 4096.0
 #define STEP_YAW 0x200 /* one direction step: 45 degrees */
 
-#define PITCH_MIN 0x155
+#define PITCH_MIN 0x1C7
 #define PITCH_MAX 0x3A0
 
 #define DEAD_ZONE 0.15
