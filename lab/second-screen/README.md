@@ -11,7 +11,7 @@ companion app; no reader exists yet, and no address in the game is known.
 - Open scope questions: [docs/SCOPE-QUESTIONS.md](docs/SCOPE-QUESTIONS.md).
 - Renders and the take: [docs/mockup/](docs/mockup/) (`ideal-thor.png` is the Thor bottom
   panel; `take-1240x1080.mp4` is the 48 s scripted session; `reduced-1240x1080.mp4` has
-  reduced motion).
+  reduced motion; `strip-*.png` are the motion filmstrips, one cell a frame).
 - Rebuild state and departures: [docs/HANDOFF-rebuild.md](docs/HANDOFF-rebuild.md); fix rounds 2
   and 3 (the direction's reviews): [docs/HANDOFF-fix2.md](docs/HANDOFF-fix2.md),
   [docs/HANDOFF-fix3.md](docs/HANDOFF-fix3.md).
