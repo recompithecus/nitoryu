@@ -207,3 +207,15 @@ check-look: exit 0; `out/look/report.md` on aka.
 Re-rendered: the 36 stills not at 1240×1080 (the Thor stills, the take and the reduced clip do
 not draw the row; the Thor take was re-cut for the filmstrips, and only `strip-standby` changed).
 19 files in `docs/mockup/` changed.
+
+## Round 5 review fixes: checks on the final committed tree
+
+Run once on `98989ac`. test-plan and test-r5: exit 0 (264 sizes, 85 switches, "round 5: all
+pass"). check-look: exit 0. Every check passes; A15 and A20 show "pending direction review".
+Changed readings: A21 on 40 stills and the take. The page stills differ from their closed twins
+in the page box by 13076 (`page12-beside`), 3788 (`page12-strip`), 15209 (`page27-beside`) and
+7245 px (`page27-strip`); each page's first ink row and column are its top-left corner (8,144
+and 138,55) with `Fusion:` pale there. The `Fusion >` row on the pixels: 480 `Fusion` 19–55,
+count ends 139, `>` 146–151; strip `Fusion` 285–321, count ends 365, `>` 372–377. A19: 1161
+marks (the chevron, named by `Fusion`), 0 unexplained. A17: worst 480 row 21 (≤ 24). The other
+readings are as on `4b6daa5`.
