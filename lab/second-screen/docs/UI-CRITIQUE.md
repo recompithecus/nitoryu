@@ -413,3 +413,282 @@ the three target sizes unless a row says otherwise.
 The grid, the single window and the bitmap face are now right. Do not trade them for density.
 Fill the panel with the hero and with words for every mark. Do not add boxes, rims or
 decoration.
+
+## Round 3 (direction review)
+
+Reviewer: direction. Date: 2026-12-10. Commits reviewed: `c45fbab..b2fd7df` (fix round 2).
+This section is the newer instruction. Where it disagrees with round 2 or with
+`UI-DIRECTION.md`, follow this section.
+
+What I looked at, as copies under `~/.cache/r3/` (the read tool can return stale images):
+
+- All 27 stills in `docs/mockup/`, and from aka (`out/stills/`) `blank-*`, `waiting-thor`,
+  `hp125-thor`, `ideal-portrait`, `ideal-half`, `ideal-phone`, `ideal-small` and `ideal-thin`.
+- `take-1240x1080.mp4` (the same file on aka and in `docs/mockup/`) as a 6×3 contact sheet,
+  one frame every 3 s, and the filmstrip `strip-well`.
+- `out/look/report.md` (A1–A20).
+- `docs/HANDOFF-fix2.md`, `docs/DIRECTION.md`, and `view/logic.js` (`K`, `REF`, `plan`).
+- Native measurements: each render point-sampled at its S (Thor 4, 480 column 3, strip 2). An
+  "empty" row or column holds no pixel other than `ground` black.
+- One simulation: `ideal-thor` with its tiers moved to the frame of decision 1
+  (`~/.cache/r3/sim-frame-ideal-thor.png`). I read it before I chose decision 1.
+
+Nothing was seen on the Thor.
+
+### Verdict
+
+| Check | Result |
+|---|---|
+| A15 | **Fail.** The composition is now right. I would put my name on the hierarchy, the grid and the hero of `ideal-thor`. I do not pass it for two reasons. (1) The take shows the whole panel jump 7 native px three times in 49 s, and the stress stills put the same tiers at 5 different heights. (2) Two craft defects are visible on `ideal-thor` itself: the scroll icons sit on three different x positions, and `Ol' Bread` reads as three words. Fix 1 also moves every tier of `ideal-thor`, so the still that I would sign does not exist yet. |
+| A20 | **Pass.** I looked at every case of §11 at all three target sizes (table below). The defects that I found there are in the fix list. |
+
+This is not a new direction. The fixes are bounded: one layout rule, three alignments, two
+glyph and copy details. When they land and A1–A19 and the new A21 pass, I review the new
+`ideal-thor`, the take and the stress stills once more. If I find no new defect, A15 passes
+on that review without another round.
+
+### Ranked fixes (native px)
+
+P1: a viewer notices it. P2: a craft defect.
+
+**1. P1. The frame: every position comes from the size alone.** The take, every stress still.
+
+- Evidence:
+  - The clock's top is at y 75 (`ideal-thor`), 65 (`full`), 82 (`one`), 79 (`tired70`) and 87
+    (`empty`, `nobag`).
+  - The take cuts the tiers at 15.57 s (up 7), 32.47 s (down 7) and 38.50 s (up 3).
+  - On the strip, the quiet tier's first row is at y 69 (`ideal`), 58 (`full`), 83 (`nobag`) and
+    97 (`one`): it hangs from the bottom edge.
+  - `empty-beside` has gaps of 65 and 66 rows because the same slack shares out over less content.
+- Fix: see decision 1 below. The frame is the layout of `full` at that size. Every other state
+  draws its content into that frame and leaves absent rows black.
+
+**2. P2. The Lumina row breaks the scroll grid.** `ideal-thor`, `full-*`, `ideal-strip`.
+
+- Evidence: on `ideal-thor` the scroll icons start at x 161 (`Water`), x 233 (`Fire`) and x 257
+  (`Earth`). The equipped scroll does not stand over either column. On the strip, `Lumina:`
+  ends at x 185 and the icon starts at x 336: 150 empty columns between a label and its value
+  (the builder's open item 3).
+- Fix: departure 5 is rejected. `Lumina:` takes scroll column 1. The equipped scroll's
+  glyph-icon and name start on scroll column 2:
+  - Thor: x 233, over `Fire`.
+  - 480 column: x 83, over `Fire`.
+  - Strip: x 190 (the strip's columns change in fix 3).
+- Cost: on the Thor the row ends near x 274, so the row no longer reaches x 298. A18 is not
+  affected: the finds' counts still end on x 298. Per glyph row, the 480 column then has 34 empty
+  columns between `Lumina:` and the icon. A17 measures the quiet tier as one band (reading
+  ruled below), so that passes.
+
+**3. P2. Strip: a count reads as part of the next column.** `ideal-strip`, `full-strip`.
+
+- Evidence: the count `2` ends at x 254. The `Figures` icon starts at x 261, 6 columns later,
+  while `Bincho` ends 69 columns before the `2`. The eye pairs `2` with `Figures`. `full-strip`
+  does the same with `99` and `Armor`.
+- Fix: departure 8 is rejected in part. The finds columns are 104 + 32 + 104 = 240:
+  - column 1: x 138–241; column 2: x 274–377. The counts end on x 241 and x 377.
+  - scroll columns: x 138, 190, 274 and 326.
+  - The widest row, `Techniques 99`, is 8 + 3 + 60 + 8 + 16 = 95, so it fits.
+- Cost: the 32-column gap is the strip's widest gap inside the day column. It is a gutter
+  between two lists, and the eye needs it.
+
+**4. P2. 480 column: the tiredness gauge reads as a second ruler.** `ideal-beside`, every
+`*-beside` with a clock.
+
+- Evidence: the gauge runs from x 42 to x 150, directly over the ruler (x 8–151). It is a
+  thin pale bar with a notch, in the same span as the day. On `ideal-beside` its fill ends near
+  70 % while the marker stands at 82 %. A viewer can read the gauge as the day's progress.
+- Fix: departure 3 is rejected. The tiredness unit is the Thor's: `Tired`, 2 px, then the
+  49-wide gauge, 82 wide in total, right-aligned to x 151 (so x 70–151). The notch stays at 70 %.
+  It keeps one gauge length at every size.
+- Cost: that row has 62 empty columns left of `Tired`. A17 treats the row as a label and value
+  unit, the same as a finds row. That is the reading the builder already applies to the finds
+  rows.
+
+**5. P2. `Ol' Bread` reads as three words.** `ideal-thor`, `full-*`, every caption.
+
+- Evidence: in the 8 px face the `l` and the apostrophe are both centred in their cells. The
+  ink gap from `l` to `'` is the same as from `'` to `B` with the space.
+- Fix: draw the apostrophe's ink in columns 1–2 of its cell, in both faces, so that it closes on
+  the glyph before it. Change nothing else in the advance.
+- Cost: one glyph in `make-font.py`. It is my judgement, not a measurement: no game capture
+  shows an apostrophe.
+
+**6. P2. No clock: the HUD loses its `Day:` row.** `noclock-*`.
+
+- Evidence: the right cluster drops from three rows to two, so the game's silhouette changes,
+  while the panel shows `--:--` for the same missing data.
+- Fix: keep the row. Draw `Day:` in its usual ink and `--` in `ink.quiet` in the value cells,
+  the same sentinel as `--:--`.
+- Cost: one more `--` string in §10.
+
+### Decisions on the builder's three open items
+
+**1. The tiers move when the content changes. Decision: the frame. Positions are a function
+of the size only.**
+
+The plan already picks S, the form, the pitch and the clock multiple against the fullest
+content (departure 7, `REF`). Take the rest of the positions from the same place. At each size,
+the frame is the layout of `full`: every scroll, all five finds rows, and `k_max` caption rows.
+`k_max` is the largest number of caption rows (at most 3) that the frame holds with every gap
+at 8 or more. Every state then draws into the frame:
+
+- The day tier never moves.
+- The window's top never moves. A caption row that arrives adds 14 rows to the window's
+  bottom edge, into black reserved for it. A caption row that goes away gives the 14 rows back
+  to black. The window stays sized to its content (A4), so the reserve is black, never blue.
+- The quiet tier's first row never moves. Rows append downward.
+- In the stack form, the quiet tier starts under the window's `k_max` height, so the window's
+  growth never pushes it.
+
+Frame positions at the target sizes, read off the `full` renders (native px):
+
+| Size | Clock top | Ruler | Window top | Quiet tier, first row | `k_max` |
+|---|---|---|---|---|---|
+| Thor 310×270 | y 65 | y 107 | y 149 | y 153 | 3 |
+| 480 column 160×360 | y 92 | y 139 | y 166 | y 251 | 1 |
+| Strip 660×130 | y 2 | y 31 | y 2 | y 58 | 3 |
+
+| Option | Moves left | Cost | Ruling |
+|---|---|---|---|
+| Accept the cuts | 3 in the take; a different height in each state | the panel jumps at each food event, in the same frame as the well flash | rejected: a second screen that jumps draws the eye away from the game |
+| Reserve the caption rows inside the window | the quiet tier still moves the tiers when it outgrows the window (38.50 s) | up to 42 rows of empty blue (round 1, finding 2); A4 fails | rejected |
+| Re-plan at the high-water mark of the quiet tier | a cut each time a new find category or scroll first appears | two rules instead of one; the cut is rarer but still there | rejected |
+| **The frame** | **none** | see below | **chosen** |
+
+Cost of the frame:
+
+- `ideal-thor`: the day tier rises 10 rows and the bottom tier 19 rows. The gaps become 22 and
+  24 (now 32 and 33). The bottom margin becomes 30 rows under the window (now 11). The empty
+  rows stay at 83 of 270 (31 %); they move to the bottom. I read the simulation: the panel
+  hangs from the game's edge, and the black at the bottom reads as room for the bag and the
+  finds to grow. I accept it.
+- `ideal-beside`: the gaps drop from 14 to 8, about 45 rows are empty at the bottom, and only
+  the soonest food has a caption row (`k_max = 1`). Milk's time is not on the 480 column at all
+  in the ideal state; this is the round-2 cost of `full-beside` (`k = 1`), now in every state.
+  The pages rung still reaches it.
+- Empty states keep their rows in the frame's places. `empty-beside` ends with about 127 black
+  rows. This is decision 2.
+- A12 changes: the "Tiers" row of `DIRECTION.md` becomes "never: the positions are constant
+  over the take".
+
+Checks:
+
+| # | Change | Check | Pass |
+|---|---|---|---|
+| A16 | change | Density, as round 2, run on `full` only (the frame) at the three target sizes | the three conditions of round 2 |
+| A21 | new | **Frame.** For every state in §11 and for every frame of the take, measure the top y of the clock, the ruler, the window and the quiet tier's first row, and the left x of every column | equal to `full` at the same size; 0 px |
+
+**2. Empty states are sparse. Decision: A16 covers the frame only. Every stress case passes A21
+instead.**
+
+The 66-row gaps in `empty-beside` are not caused by emptiness. The plan shares out the slack
+over less content, so the clock floats in the middle of the column. With the frame, the empty
+states look like this:
+
+- The HUD, the clock, the ruler and the window are in their frame places. The window shows its
+  12 empty wells and no caption row. The quiet tier is absent.
+- The black under them is where the finds and the scrolls appear. They appear in the same
+  place in every state, so the eye learns the place.
+- No filler, no "none", no placeholder rows (round 1, finding 17).
+
+A density limit on `empty` would force one of two defects: invented content, or tiers that
+move. So A16 applies to `full`, and A21 applies to every case. A18 (shared column) also runs on
+every state from now on. That is cheap, and alignment does not depend on content.
+
+Cost: `empty-thor` shows 54 empty rows at the bottom and an empty right half beside the window.
+`empty-beside` is about 35 % black at the bottom. This is the true state of a new game, drawn
+where it will fill.
+
+**3. The floor rose. Decision: accept.**
+
+- No target size is near the floor. The Thor panel, the 480 column and the strip fit at S = 4,
+  3 and 2, with room to spare.
+- The new floor comes from the fuller quiet tier (8 rows, from the named scrolls). Its words are
+  the information that round 2 asked for. A lower floor would cost those words.
+- Below the floor, the plan draws the pages rung and the window cuts it. The cut row is visible,
+  so the panel shows that more exists. It does not hide it silently.
+
+Conditions:
+
+- `tests/test-plan.js` asserts the floor: for each height, the least width that fits a layout,
+  so that a later change cannot move the floor up without a failed test.
+- The README names the floor and the user's remedy: `hud = false` frees the HUD band's 42 rows.
+- Cost: 412×192, 480×192, 590×140 and 203×260 clip. If Simon ever runs the panel in a window
+  that short, it needs a third page. I do not recommend building one now.
+
+### Departures (HANDOFF-fix2.md)
+
+| # | Departure | Ruling |
+|---|---|---|
+| 1 | Window with no perishable food: 67 | **Accepted.** 6 rows of padding under the wells, as above them (A4). |
+| 2 | 480×1080: `m = 5` | **Accepted.** It follows the rule (the largest `m` that the fullest content fits). |
+| 3 | 480: the tiredness gauge runs to the ruler's end | **Rejected.** Fix 4: the 82-wide unit, right-aligned to x 151. |
+| 4 | Bold `1`: `######` foot | **Accepted.** My round-2 drawing (`.####.`) contradicted my own words ("a full-width foot"). The words win. |
+| 5 | Equipped scroll right-aligned like a count | **Rejected.** Fix 2: it starts on scroll column 2. |
+| 6 | 2 scroll columns per finds column | **Accepted.** The aligned grid is worth more than a third pair on the Thor. |
+| 7 | The clock multiple from the size alone | **Accepted, and extended.** Decision 1 applies the same rule to every position. |
+| 8 | Strip finds columns 117 + 6 + 117 | **Rejected in part.** The 240 total stays. The split becomes 104 + 32 + 104 (fix 3). |
+| 9 | Stress time `23:45` | **Accepted.** The feed now moves in 15-minute steps. |
+
+### Readings of the checks (HANDOFF-fix2.md)
+
+| Check | Reading | Ruling |
+|---|---|---|
+| A6 | the clock is its 5 blobs; its largest single blob ≥ 2× the largest blob outside it | **Accepted.** It is stricter than the whole-clock reading. |
+| A16 (3) | ≤ 12 empty rows under the last content row | **Accepted.** It now runs on `full` only (decision 2). |
+| A17 | text rows as bands: the clock line, the ruler with its labels, the bottom tier | **Accepted, with two rules made explicit.** (a) A label-and-value row (word left, value right) is one unit and is exempt inside itself: the finds rows, and the 480 tiredness row of fix 4. (b) The quiet tier is measured as one band, so a grid column (fix 2) is not a gap. |
+| A17, A18 on `ideal` and `full` only | as A16 | **A17 accepted. A18 rejected:** it runs on every state (decision 2). |
+| A18 | per-form columns (480: x 8–151; strip: the day column on x 138 and x 377) | **Accepted.** |
+| A19 | a text run in the same block meets the 14 px band round the mark | **Accepted.** |
+
+The builder's other open items:
+
+- Item 3 (the strip's `Lumina:` row is 240 wide) is closed by fix 2.
+- Item 5 (A3 at 18.7 % on the 480 column) is accepted. It is inside the 20 % budget.
+- Item 6 (nothing checked on the Thor) stays open. It is the first thing to do after A15.
+
+### Stress set, every case at each target size (A20)
+
+Stills: `docs/mockup/<case>-{thor,beside,strip}.png`. `blank-*` and `waiting-thor` come from
+`out/stills/` on aka. "Frame" means that the case moves the tiers (fix 1).
+
+| §11 case | Still | Thor | 480 column | Strip |
+|---|---|---|---|---|
+| Blank | `blank-*` | black (0 non-ground px) ✓ | black ✓ | black ✓ |
+| Standby | `standby-*` | as ideal, frozen at `20:45` ✓ | ✓ | ✓ |
+| No clock | `noclock-*` | `--:--` in `ink.quiet`, no marker, no gauge, the ruler stays ✓; the `Day:` row is gone (fix 6); frame | same; frame | same; the quiet tier hangs at y 83 (frame) |
+| No bag | `nobag-*` | 12 empty wells, no caption ✓; frame (clock y 87) | ✓; gaps 27; frame | ✓; frame |
+| Error (stale) | `error-*` | clock flat `ink.quiet`, the values kept ✓ | ✓ | ✓ |
+| Items 0 | `empty-*` | 12 empty wells, no caption ✓; frame | ✓; gaps 65 and 66 (decision 2) | ✓ |
+| Items 1 | `one-*` | one well, `Milk 45m` ✓; frame (clock y 82) | ✓; gaps 33; frame | ✓; quiet tier at y 97; frame |
+| Items 12 | `full-*` | 12 icons, 3 caption rows, `Rotbread...` cut before the time ✓ | 12 icons, 1 caption row (`k = 1`) ✓ | 3 caption rows ✓ |
+| Finds 0 / 99 | `empty-*`, `full-*` | rows absent / five rows at `99` ✓ | ✓ | ✓; two columns; fix 3 |
+| Scrolls 0 / 5 | `empty-*`, `full-*` | rows absent / `Lumina:` and 4 named ✓; misaligned (fix 2) | ✓; fix 2 | ✓; fix 2 |
+| Longest values | `full-*` | `HP·999/999`, `9999999`, `Superca...`, `Day: 99 Skyday`, `Techniques 99` ✓ | ✓ | ✓ |
+| HP 0, BP 0 | `empty-*` | HP all red, BP's empty part in `well` ✓ | ✓ | ✓ |
+| Tiredness 0, 69, 70, 100 | `empty`, the take (`strip-tired70`), `tired70`, `full` | empty; pale under 70 %; red at 70 % and 100 % ✓ | ✓; gauge too long (fix 4) | ✓ |
+| Time 00:00, 23:45 | `empty-*`, `one-*` | the marker on the left stud and on the right end ✓ | ✓ | ✓ |
+
+Seen outside the target sizes, not ranked: in `ideal-portrait` (1080×1240) and `ideal-phone`,
+the clock is held by the ruler's width, so the slack goes to gaps of about 60 native rows.
+Neither is a target size. Look at it again only if one becomes a target.
+
+### Day and night: where a night span would go (not a design)
+
+If Simon asks for it back, it goes inside the ruler and its label row. It needs no new row:
+
+- The span: inside the ruler's `well` interior, over the night hours (on the Thor, x 11–298 at
+  12 px an hour, y 108–113 at the frame's ruler; on the strip and the 480 column, their own
+  rulers). The now marker draws over it.
+- Its word: in the hour-label row, right of `18`. On the Thor that row has 58 free columns
+  (x 240–298). On the 480 column it has about 35 (x 116–151), which holds one 5-letter word at
+  the 6 px advance.
+- Checks: A16, A17, A18 and A21 do not change (no new row, no new column). A19 needs the word
+  in the span's band. A2 adds at most one colour. A11 adds the word count of the label.
+- Held back until Simon answers. The label must say that the hours are a guess, because §14
+  item 7 is still not captured.
+
+### What must not be lost
+
+The hero clock, the one column on x 11 and x 298, the single window and the words beside
+every mark are now right. Fix the frame and the alignments without trading any of them.
