@@ -193,9 +193,9 @@ def main():
         shutil.rmtree(view, ignore_errors=True)
         shutil.copytree(LAB / 'view', view)
         js = view / 'logic.js'
-        src = js.read_text()
-        assert 'const CLOCK_MAX_M = null;' in src
-        js.write_text(src.replace('const CLOCK_MAX_M = null;', f'const CLOCK_MAX_M = {cap};'))
+        src, k = re.subn(r'const CLOCK_MAX_M = [^;]+;', f'const CLOCK_MAX_M = {cap};', js.read_text())
+        assert k == 1
+        js.write_text(src)
         stills(rest[1:] or [f'ideal-{n}' for n in MAIN], view, out)
     elif cmd == 'reduced':
         with tempfile.TemporaryDirectory(prefix='musashi-rm-') as d:

@@ -9,7 +9,8 @@
 
 const MOTION = true;  // false: every move shows its end state at once (reduced motion)
 const HUD = true;     // false: no HUD band; frees its 42 native rows (the remedy below the floor)
-const CLOCK_MAX_M = null;  // the largest clock multiple the ladder may pick (2..6); null: no cap
+const CLOCK_MAX_M = 3;     // the largest clock multiple the ladder may pick (2..6); null: no cap.
+                           // 3: Simon, 2026-12-09 ("the clock is way too big"; he chose 3x)
 
 // ---- Tokens (§4.2) -------------------------------------------------------------------------
 const T = {
@@ -26,7 +27,7 @@ const FILL_STEPS = 15, TITLE_STEPS = 3;  // the gradients in bands (15-bit colou
 const K = {
     S_MAX: 6, GAP: 8, STRIP_ASPECT: 2.6, PITCH: [12, 10, 8, 6, 5], MULT: [6, 5, 4, 3, 2],
     TOP: 2, SIDE: 4, SIDE_MIN: 2,     // the HUD sits 2 px from the top edge, the dials 4 px in
-    MARGIN: 11, MARGIN_MIN: 1,        // the last tier's bottom: 11 from the edge (as the column's x 11)
+    MARGIN_MIN: 1,                    // the least room under the last tier; the spare height goes there
     CLOCK_GAP: 24,                    // the least room between the clock and an inline tiredness
     HUD_H: 40, HUD_L: 122, HUD_R: 123, HUD_PAIR: 2,
     WIN_W: 134, WIN_BASE: 63, WIN_BARE: 67, TITLE: 13, CAP_MAX: 3, WELLS_W: 118, WELL_PITCH: 20,
@@ -129,8 +130,20 @@ function dayParts(d, x, y) {
 }
 
 // Each form returns its blocks for content c, or null when it does not fit (force: place anyway).
-// Vertical rule (critique r2, defect 1): the clock has already taken its size; the last tier's
-// bottom sits MARGIN from the bottom edge; the rest of the height is shared by the tier gaps.
+// Vertical rule (2026-12-09, with Simon's 3x clock; it replaces critique r2, defect 1): the clock
+// has already taken its size. The height the blocks leave is split evenly, in whole rows, over the
+// flexible gaps (under the HUD, between the ruler and the lower block) and the bottom margin; the
+// remainder goes to the bottom. Every gap stays at least G: when the even share is under G the
+// gaps take G and the margin the rest. Gaps inside the lower block (fixed) stay at G. Only a
+// forced plan, short of G gaps, shrinks every gap evenly to keep MARGIN_MIN. share: the even
+// share in whole rows rounded up (or G), the most any gap or the margin may be, plus 1 row (A16).
+function spread(free, nG, G, fixed = 0) {
+    const n = nG + 1, rest = free - fixed * G, share = Math.floor(rest / n);
+    if (share >= G) return { g: share, f: G, margin: rest - nG * share, share: Math.ceil(rest / n) };
+    if (rest - nG * G >= K.MARGIN_MIN) return { g: G, f: G, margin: rest - nG * G, share: G };
+    const g = clamp(Math.floor((free - K.MARGIN_MIN) / (nG + fixed)), 0, G);
+    return { g, f: g, margin: free - (nG + fixed) * g, share: g };
+}
 function rowForm(d, W, H, hud, c, G, force) {
     const cw = Math.max(d.cw, K.WIN_W + G + K.QUIET_MIN);
     if (!force && (cw + 2 * K.OVERHANG + 2 * K.SIDE_MIN > W || (hud && 2 * K.SIDE + K.HUD_L + K.HUD_R + G > W))) return null;
@@ -142,11 +155,11 @@ function rowForm(d, W, H, hud, c, G, force) {
     if (k == null) return null;
     const lower = lowerOf(k), nG = hud ? 2 : 1;
     const free = H - (K.TOP + (hud ? K.HUD_H : 0) + d.h + lower);
-    const margin = clamp(free - nG * G, K.MARGIN_MIN, K.MARGIN);
-    const x = Math.floor((W - cw) / 2), lowY = H - margin - lower;
-    const dayY = hud ? K.TOP + K.HUD_H + Math.floor((free - margin) / nG) : K.TOP;
+    const { g, margin, share } = spread(free, nG, G);
+    const x = Math.floor((W - cw) / 2);
+    const dayY = hud ? K.TOP + K.HUD_H + g : K.TOP, lowY = dayY + d.h + g;
     return {
-        k, margin, col: { x, right: x + cw }, quietL: q,
+        k, margin, share, col: { x, right: x + cw }, quietL: q,
         hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
         day: dayParts(d, x, dayY), window: box(x, lowY, K.WIN_W, winH(k)),
         quiet: box(x + cw - qw, lowY + K.QUIET_PAD, qw, q.h),
@@ -165,18 +178,16 @@ function stackForm(d, W, H, hud, c, G, force, pages) {
     const k = pickK(c.perish, k => K.TOP + band + d.h + lowerOf(k) + nG * G + K.MARGIN_MIN <= H, force);
     if (k == null) return null;
     const free = H - (K.TOP + band + d.h + lowerOf(k));
-    const margin = clamp(free - nG * G, K.MARGIN_MIN, K.MARGIN);
-    const spare = Math.max(0, free - margin), g = Math.floor(spare / nG);
-    const gaps = Array(nG).fill(g);
-    gaps[0] += spare - g * nG;      // the remainder: to the top gap
+    const fixed = !pages && q.rows ? 1 : 0;    // window to quiet tier: inside the lower block
+    const { g, f, margin, share } = spread(free, nG - fixed, G, fixed);
     const x = Math.max(K.SIDE_MIN, Math.floor((W - cw) / 2));
-    const out = { k, margin, col: { x, right: x + cw }, quietL: q, tabs: [] };
+    const out = { k, margin, share, col: { x, right: x + cw }, quietL: q, tabs: [] };
     out.hudL = box(x, K.TOP, K.HUD_L, K.HUD_H);
     out.hudR = box(x + cw - K.HUD_R, K.TOP + K.HUD_H + K.HUD_PAIR, K.HUD_R, K.HUD_H);
-    let y = K.TOP + band, i = 0;
-    if (hud) y += gaps[i++];
+    let y = K.TOP + band;
+    if (hud) y += g;
     out.day = dayParts(d, clamp(x, K.OVERHANG, W - K.OVERHANG - d.cw), y);
-    y += d.h + gaps[i++];
+    y += d.h + g;
     if (pages) {
         out.tabsY = y;
         y += K.TAB_H + 4;
@@ -184,7 +195,7 @@ function stackForm(d, W, H, hud, c, G, force, pages) {
         out.quiet = box(x, y, cw, q.h);
     } else {
         out.window = box(x, y, cw, winH(k));
-        y += winH(k) + (q.rows ? gaps[i++] : 0);
+        y += winH(k) + (q.rows ? f : 0);
         out.quiet = box(x, y, cw, q.h);
     }
     return out;
@@ -201,12 +212,15 @@ function stripForm(d, W, H, hud, c, G, force) {
     if (k == null) return null;
     const g = Math.max(G, Math.floor((W - used) / nG));
     const dayX = K.SIDE + (hud ? K.HUD_L + g : 0) + K.OVERHANG;
-    const margin = clamp(H - (K.TOP + d.h + G + q.h), K.MARGIN_MIN, K.MARGIN);
+    // The day column: the ruler, the even share, the quiet tier, the even share (the window and
+    // the HUD clusters stand beside it, from the top).
+    const sp = q.rows ? spread(H - (K.TOP + d.h + q.h), 1, G) : { g: 0, margin: H - (K.TOP + d.h), share: H - (K.TOP + d.h) };
+    const qg = sp.g, margin = sp.margin, share = sp.share;
     return {
-        k, margin, col: { x: dayX, right: dayX + qw }, quietL: q,
+        k, margin, share, col: { x: dayX, right: dayX + qw }, quietL: q,
         hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
         day: dayParts(d, dayX, K.TOP), window: box(dayX - K.OVERHANG + dw + g, K.TOP, K.WIN_W, winH(k)),
-        quiet: box(dayX, H - margin - q.h, qw, q.h),
+        quiet: box(dayX, K.TOP + d.h + qg, qw, q.h),
     };
 }
 

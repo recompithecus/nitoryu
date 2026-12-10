@@ -223,8 +223,9 @@ def cap_height(nat, b, inks):
 
 
 def a5():
-    """Clock cap height over the other text's: >= 5x on the Thor, >= 4x at 480 and on the strip
-    (critique r2); the other sizes keep the old >= 2x."""
+    """Clock cap height over the other text's: >= 3x at the three target sizes (Simon, 2026-12-09:
+    the 3x clock; critique r2 had >= 5x on the Thor and >= 4x at 480 and on the strip); the other
+    sizes keep the old >= 2x."""
     out, ok = [], True
     for k, (w, h) in SECTION5.items():
         arr = still(f'ideal-{k}')
@@ -236,7 +237,7 @@ def a5():
         clock = cap_height(nat, p['day']['clock'], ['pale'])
         hp = cap_height(nat, {'x': p['hudL']['x'] + 42, 'y': p['hudL']['y'] + 12, 'w': 16, 'h': 7}, ['pale'])
         ratio = clock / hp if hp else 0
-        need = {'thor': 5.0, 'beside': 4.0, 'strip': 4.0}.get(k, 2.0)
+        need = {'thor': 3.0, 'beside': 3.0, 'strip': 3.0}.get(k, 2.0)
         ok &= ratio >= need
         out.append(f'{k} {clock}/{hp} = {ratio:.1f}x (>= {need:g})')
     result('A5', ok, ', '.join(out))
@@ -284,21 +285,25 @@ def a6():
         dcx, dcy = (p['ox'] + (b['x'] + dx + 19.5) * S) / 4, (p['oy'] + (b['y'] + 19.5) * S) / 4
         hit = [s for s, q in comps if q[0] <= dcx <= q[2] and q[1] <= dcy <= q[3]]
         dials.append((name, hit[0] if hit else 0))
-    # At 6x the digits are wider than the blur, so the clock can stay four blobs (one a digit):
-    # every blob centred inside the clock's box is the clock's. Pass: the largest blob is the
-    # clock's, and the largest clock blob alone is >= 2x the largest blob outside it (critique r2).
+    # Every blob centred inside the clock's box is the clock's (at 3x the blur joins its digits into
+    # 2 or 3 blobs). Critique r2 asked: the largest blob is the clock's, >= 2x the largest outside
+    # it. With the 3x clock (Simon, 2026-12-09) the HUD dials (39 native px, the game's own HUD)
+    # are the larger single marks, so A6 now asks: the clock's blobs together are >= 1x each HUD
+    # dial blob, and >= 2x the largest blob below the HUD band (the panel's own content).
     x0, y0 = (p['ox'] + c['x'] * S) / 4, (p['oy'] + c['y'] * S) / 4
     x1, y1 = x0 + c['w'] * S / 4, y0 + c['h'] * S / 4
     inside = lambda q: x0 <= (q[0] + q[2]) / 2 <= x1 and y0 <= (q[1] + q[3]) / 2 <= y1
+    hud_y = (p['oy'] + (p['hudL']['y'] + p['hudL']['h']) * S) / 4
     mine = [s for s, q in comps if inside(q)]
-    other = max((s for s, q in comps if not inside(q)), default=0)
-    first = first or inside(bb)
-    ratio = mine[0] / other if mine and other else float('inf')
-    ok = first and all(d < size for _, d in dials) and ratio >= 2.0
-    w_px, h_px = (bb[2] - bb[0] + 1) * 4, (bb[3] - bb[1] + 1) * 4
-    result('A6', ok, f'largest blob {w_px}x{h_px} px ({size * 16} px area) is {"the clock" if first else "not the clock"} '
-           f'({len(mine)} clock blobs, {sum(mine) * 16} px in all); largest blob outside the clock {other * 16} px: '
-           f'{ratio:.2f}x (>= 2); ' + ', '.join(f'{n} blob {s * 16} px' for n, s in dials))
+    below = max((s for s, q in comps if not inside(q) and (q[1] + q[3]) / 2 > hud_y), default=0)
+    total = sum(mine)
+    ratio = total / below if below else float('inf')
+    vs_dials = min((total / d for _, d in dials if d), default=float('inf'))
+    ok = bool(mine) and ratio >= 2.0 and vs_dials >= 1.0
+    result('A6', ok, f'clock: {len(mine)} blobs, {total * 16} px in all; largest blob below the HUD band {below * 16} px: '
+           f'{ratio:.2f}x (>= 2); against the HUD dials {vs_dials:.2f}x (>= 1); '
+           + ', '.join(f'{n} blob {s * 16} px' for n, s in dials) + f'; largest blob overall {size * 16} px'
+           + (' (the clock)' if first else ''))
 
 
 # ---- A7 HUD fidelity (the g1 capture stays outside the lab) ------------------------------------
@@ -533,8 +538,10 @@ def content_rows(nat):
 
 def a16():
     """full (the frame; critique r3, decision 2) at the three target sizes: empty rows <= 33 % of
-    the canvas height; no empty run longer than the clock's native height; the last content row
-    within 12 of the bottom edge (at most 12 empty rows under it)."""
+    the canvas height; no empty run (a gap) and not the rows under the last content row (the
+    margin) longer than the even share of the vertical split plus 1 row (plan `share`; 2026-12-09:
+    the 3x clock splits the spare evenly over the gaps and the bottom margin; it replaces "no run
+    longer than the clock's height" and "at most 12 rows under the last row")."""
     out, ok = [], True
     for k, (w, h) in MAIN.items():
         for st in ('full',):
@@ -550,11 +557,11 @@ def a16():
             empty = ~filled
             longest = max((n for _, n in motion.runs(empty)), default=0)
             below = len(filled) - 1 - int(np.nonzero(filled)[0].max())
-            share, ch = empty.mean(), p['day']['clock']['h']
-            good = share <= 0.33 and longest <= ch and below <= 12
+            share, most = empty.mean(), p['share'] + 1
+            good = share <= 0.33 and longest <= most and below <= most
             ok &= good
-            out.append(f'{name} {int(empty.sum())}/{p["H"]} empty ({share:.1%}), longest run {longest} (<= {ch}), '
-                       f'{below} under the last row{"" if good else " !"}')
+            out.append(f'{name} {int(empty.sum())}/{p["H"]} empty ({share:.1%}), longest run {longest}, '
+                       f'{below} under the last row (each <= {most}){"" if good else " !"}')
     result('A16', ok, '; '.join(out))
 
 

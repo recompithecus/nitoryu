@@ -81,19 +81,20 @@ function checkPlan(w, h, hud, c, name = '') {
         for (const t of p.tabs) check(t.hit.h * p.S >= K.HIT && inside(t.hit, p.W, p.H), `${tag}: tab ${t.id} hit area`);
         check(!overlap(p.tabs[0].hit, p.tabs[1].hit), `${tag}: tab hit areas overlap`);
     } else check(p.tabs.length === 0 && p.window && p.quiet, `${tag}: every block inline`);
-    // The vertical rule (critique r2, defect 1), on the frame: the last tier ends `margin`
-    // (1..11) above the bottom edge, at 11 while the gaps can stay at 8 or more; every tier gap
-    // is 8 or more (in every state: the positions are the frame's, the blocks no taller).
+    // The vertical rule (2026-12-09, with the 3x clock; logic.js spread), on the frame: the last
+    // tier ends `margin` (1 or more) above the bottom edge; every tier gap is 8 or more (in every
+    // state: the positions are the frame's, the blocks no taller); the spare is split evenly, so
+    // no gap and not the margin passes the even share by more than 1 row.
     const lastBottom = Math.max(...(p.form === 'strip' ? [p.quiet.y + p.quiet.h] :
         [p.window.y + p.window.h, p.quietL.rows ? p.quiet.y + p.quiet.h : 0]));
     if (p.G !== 2) {
-        if (!c) check(p.margin >= K.MARGIN_MIN && p.margin <= K.MARGIN && lastBottom === p.H - p.margin, `${tag}: last tier ends ${p.H - lastBottom} above the edge (margin ${p.margin})`);
+        if (!c) check(p.margin >= K.MARGIN_MIN && p.margin <= p.share + 1 && lastBottom === p.H - p.margin, `${tag}: last tier ends ${p.H - lastBottom} above the edge (margin ${p.margin}, share ${p.share})`);
         const q = p.quietL.rows ? p.quiet : null;
         const tiers = ({ row: [p.hudL, p.day.box, p.window], stack: [p.hudR, p.day.box, p.window, q],
             pages: [p.hudR, p.day.box, p.tabs[0]], strip: [p.day.box, q] })[p.form].filter(Boolean);
         for (let i = 1; i < tiers.length; i++) {
             const gap = tiers[i].y - (tiers[i - 1].y + tiers[i - 1].h);
-            check(gap >= K.GAP, `${tag}: tier gap ${i} is ${gap}`);
+            check(gap >= K.GAP && (c || gap <= p.share + 1), `${tag}: tier gap ${i} is ${gap} (share ${p.share})`);
         }
     }
     check(JSON.stringify(plan(w, h, hud, c)) === JSON.stringify(p), `${tag}: plan is pure`);
@@ -159,12 +160,13 @@ for (const [ch, r] of Object.entries(font.right)) check(RIGHT(ch) === r, `font: 
 for (const [ch, r] of Object.entries(font.narrow_right)) check(RIGHT_N(ch) === r, `narrow font: ${ch} ends at ${r}, logic says ${RIGHT_N(ch)}`);
 check(JSON.stringify(font.advances) === JSON.stringify(OWN_ADV), `font: own advances ${JSON.stringify(font.advances)}, logic ${JSON.stringify(OWN_ADV)}`);
 for (const [ch, l] of Object.entries(font.clock_lead)) if (ch !== ':') check((CLOCK_LEAD[ch] ?? 0) === l, `clock: ${ch} lead ${l}`);
-// The targets of the round-3 review (UI-CRITIQUE.md, decision 1 and fixes 2-4), native px: the
-// frame at the three target sizes (the ruler's own frame row; the review's 139 and 31 are the now
-// marker's top row, one above it), the scroll and finds columns, the 480 tiredness unit.
-const FRAME = { '1240x1080': { clock: 65, ruler: 107, window: 149, quiet: 153, kMax: 3, scrolls: [161, 233], finds: [161], fw: 138 },
-    '480x1080': { clock: 92, ruler: 140, window: 166, quiet: 251, kMax: 1, scrolls: [8, 83], finds: [8], fw: 144 },
-    '1320x260': { clock: 2, ruler: 32, window: 2, quiet: 58, kMax: 3, scrolls: [138, 190, 274, 326], finds: [138, 274], fw: 104 } };
+// The frame at the three target sizes, native px: the round-3 review's columns (UI-CRITIQUE.md,
+// decision 1 and fixes 2-4: the scroll and finds columns, the 480 tiredness unit) with the rows of
+// the 3x clock and the even vertical split (2026-12-09; round 3 had clock 65, ruler 107, window
+// 149, quiet 153 on the Thor; 92, 140, 166, 251 at 480; 2, 32, 2, 58 on the strip).
+const FRAME = { '1240x1080': { clock: 67, ruler: 91, window: 134, quiet: 138, kMax: 3, scrolls: [161, 233], finds: [161], fw: 138 },
+    '480x1080': { clock: 92, ruler: 128, window: 154, quiet: 253, kMax: 2, scrolls: [8, 83], finds: [8], fw: 144 },
+    '1320x260': { clock: 2, ruler: 26, window: 2, quiet: 55, kMax: 3, scrolls: [138, 190, 274, 326], finds: [138, 274], fw: 104 } };
 for (const [size, e] of Object.entries(FRAME)) {
     const [w, h] = size.split('x').map(Number), f = plan(w, h);
     const got = { clock: f.day.clock.y, ruler: f.day.ruler.y, window: f.window.y, quiet: f.quiet.y, kMax: f.kMax, ...f.grid };
@@ -172,7 +174,7 @@ for (const [size, e] of Object.entries(FRAME)) {
     check(!bad.length, `${size} frame: ${bad.map(k => `${k} ${JSON.stringify(got[k])}`).join(', ')}`);
 }
 const thor = plan(1240, 1080, true, content(model(states.ideal)));
-check(thor.m === 6 && thor.window.h === 91 && thor.day.clock.x === 11 && thor.day.ruler.x + thor.day.ruler.w === 299,
+check(thor.m === 3 && thor.window.h === 91 && thor.day.clock.x === 11 && thor.day.ruler.x + thor.day.ruler.w === 299,
       `Thor ideal: m ${thor.m}, window ${JSON.stringify(thor.window)}`);
 const beside = plan(480, 1080);
 check(!beside.inline && beside.day.tired.x === 70 && beside.day.gauge.x + beside.day.gauge.w === 152 && beside.day.gauge.w === K.GAUGE,

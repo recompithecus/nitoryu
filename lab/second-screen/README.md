@@ -42,8 +42,8 @@ tools/aka.sh tests/capture.py take             # out/take/take-1240x1080.{mp4,gi
 tools/aka.sh tests/capture.py reduced          # out/take/reduced-1240x1080.mp4
 tools/aka.sh tests/strips.py                   # out/take/strip-*.png, one per motion row
 tools/aka.sh tests/check-look.py               # A1-A21 (A15, A20: pending direction review); out/look/report.md
-tools/aka.sh tests/capture.py variant 3 [case ...]       # out/variants/m3/: a copy of the view with CLOCK_MAX_M = 3
-tools/aka.sh tests/check-look.py --variant out/variants/m3 A5 A6 A16   # the checks on that variant
+tools/aka.sh tests/capture.py variant 4 [case ...]       # out/variants/m4/: a copy of the view with CLOCK_MAX_M = 4
+tools/aka.sh tests/check-look.py --variant out/variants/m4 A5 A6 A16   # the checks on that variant
 rsync -a simon@aka:build/musashi-second-screen/out/ out/
 ```
 
