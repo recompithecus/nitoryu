@@ -6,7 +6,7 @@ companion app; no reader exists yet, and no address in the game is known.
 
 - The look: [docs/UI-DIRECTION.md](docs/UI-DIRECTION.md) (the spec), after
   [docs/UI-CRITIQUE.md](docs/UI-CRITIQUE.md); its sections "Round 2 (direction review)" and
-  "Round 3 (direction review)" are the newer instruction, and the newest wins where they disagree. Motion table and measured cells:
+  "Round 3 (direction review)" and "Round 4 (direction review)" are the newer instruction, and the newest wins where they disagree. Motion table and measured cells:
   [docs/DIRECTION.md](docs/DIRECTION.md). Feed schema: [docs/FEED.md](docs/FEED.md).
 - Open scope questions: [docs/SCOPE-QUESTIONS.md](docs/SCOPE-QUESTIONS.md).
 - Renders and the take: [docs/mockup/](docs/mockup/) (`ideal-thor.png` is the Thor bottom
@@ -14,7 +14,8 @@ companion app; no reader exists yet, and no address in the game is known.
   reduced motion; `strip-*.png` are the motion filmstrips, one cell a frame).
 - Rebuild state and departures: [docs/HANDOFF-rebuild.md](docs/HANDOFF-rebuild.md); fix rounds 2
   and 3 (the direction's reviews): [docs/HANDOFF-fix2.md](docs/HANDOFF-fix2.md),
-  [docs/HANDOFF-fix3.md](docs/HANDOFF-fix3.md).
+  [docs/HANDOFF-fix3.md](docs/HANDOFF-fix3.md); the round-4 P3 polish and the clock-cap variants:
+  [docs/HANDOFF-polish4.md](docs/HANDOFF-polish4.md).
 
 ## Layout
 
@@ -41,6 +42,8 @@ tools/aka.sh tests/capture.py take             # out/take/take-1240x1080.{mp4,gi
 tools/aka.sh tests/capture.py reduced          # out/take/reduced-1240x1080.mp4
 tools/aka.sh tests/strips.py                   # out/take/strip-*.png, one per motion row
 tools/aka.sh tests/check-look.py               # A1-A21 (A15, A20: pending direction review); out/look/report.md
+tools/aka.sh tests/capture.py variant 3 [case ...]       # out/variants/m3/: a copy of the view with CLOCK_MAX_M = 3
+tools/aka.sh tests/check-look.py --variant out/variants/m3 A5 A6 A16   # the checks on that variant
 rsync -a simon@aka:build/musashi-second-screen/out/ out/
 ```
 
