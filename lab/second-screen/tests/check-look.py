@@ -623,9 +623,11 @@ def a18():
         p = vplan(name, w, h)
         _, nat = native(arr, p)
         nat = nat.copy()
-        mk = INFO['views'][f'{state_of(name)}@{w}x{h}']['marker']
-        if mk:
-            nat[mk['y']:mk['y'] + mk['h'], max(0, mk['x']):mk['x'] + mk['w']] = 0
+        mk, r = INFO['views'][f'{state_of(name)}@{w}x{h}']['marker'], p['day']['ruler']
+        if mk:   # blank only the marker's overhang, the columns outside the ruler
+            rows = slice(mk['y'], mk['y'] + mk['h'])
+            nat[rows, max(0, mk['x']):r['x']] = 0
+            nat[rows, r['x'] + r['w']:mk['x'] + mk['w']] = 0
         d, x0, x1 = p['day'], p['col']['x'], p['col']['right'] - 1
         dial_l, port_r = p['hudL']['x'], p['hudR']['x'] + p['hudR']['w'] - 1
         left_ok, right_ok = {dial_l, x0, p['quiet']['x']}, {x1, port_r}
@@ -718,7 +720,7 @@ def a21():
         diff, _ = frame.compare(got, ref['thor'])
         for key, g, r in diff:
             keys[key] = keys.get(key, 0) + 1
-            if len(offs) < 4:
+            if keys[key] <= 2:
                 offs.append(f'{i / 30:.2f} s {key} {g} (full {r})')
     ok &= measured > 0 and not keys
     out.append(f'take: {measured} of {frames} frames measured (the rest black, before the feed), '

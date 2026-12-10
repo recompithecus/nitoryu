@@ -6,7 +6,8 @@ results; the frame plan fp only bounds the search regions):
   clock y, clock x    the clock's top row and first column (outline included); clock_off is the
                       top row of the drawn string's ink in the clock sheet (0 for digits; the
                       `--:--` of a missing clock starts lower), subtracted so the box top is compared
-  ruler y, ruler x    the topmost row whose gold.1 frame spans >= 90 % of the ruler, and its start
+  ruler y, x, end     the topmost row whose gold.1 frame spans >= 90 % of the ruler, its first and
+                      last columns (an end under the now marker is not measured)
   window y, window x  the topmost row with a run of >= 100 rim pixels, and the run's start
   quiet y, quiet x    the quiet tier's first ink row and column (absent when it holds nothing)
   dial x, portrait r  the HUD clusters' outer columns
@@ -44,14 +45,23 @@ def clock_offset(art, text, m):
 def measure(nat, fp, clock_off=0, video=False):
     H, W = nat.shape[:2]
     a = nat.astype(int)
-    ink = a.max(axis=2) > (32 if video else 0)
+    ink = a.max(axis=2) > (12 if video else 0)
     out = {}
     d, col, form = fp['day'], fp['col'], fp['form']
     r, c = d['ruler'], d['clock']
     g1 = np.abs(a - (0x40, 0x30, 0x08)).sum(axis=2) <= (48 if video else 0)
     rows = np.nonzero(g1.sum(axis=1) >= 0.9 * r['w'])[0]
     if len(rows):
-        out['ruler y'], out['ruler x'] = int(rows[0]), int(np.nonzero(g1[rows[0]])[0][0])
+        xs = np.nonzero(g1[rows[0]])[0]
+        out['ruler y'] = int(rows[0])
+        # The now marker (gold.6) covers one end of the ruler near 00:00 and 23:45: that end is
+        # not measured there; the other one is.
+        mk = np.nonzero((np.abs(a[rows[0] - 1:rows[0] + 8] - (0xe8, 0xd0, 0x38)).sum(axis=2) <= (60 if video else 0)).any(axis=0))[0]
+        near = lambda x: len(mk) and abs(float(mk.mean()) - x) <= 8
+        if not near(xs[0]):
+            out['ruler x'] = int(xs[0])
+        if not near(xs[-1]):
+            out['ruler end'] = int(xs[-1])
     rim = a.min(axis=2) >= (200 if video else 0xf8)
     for y in np.nonzero(rim.sum(axis=1) >= 100)[0]:
         n, x0 = _runs_longest(rim[y])
@@ -59,7 +69,8 @@ def measure(nat, fp, clock_off=0, video=False):
             out['window y'], out['window x'] = int(y), int(x0)
             break
     hud = fp.get('hudL')
-    top = 0 if not hud or form == 'strip' else (hud['y'] + hud['h'] if form == 'row' else fp['hudR']['y'] + fp['hudR']['h'])
+    # Under the HUD: its last text row's cell (9 rows, a descender's outline included) ends 41 below its top.
+    top = 0 if not hud or form == 'strip' else (hud['y'] if form == 'row' else fp['hudR']['y']) + 41
     reg = ink[top:r['y'] - 1, max(0, c['x'] - 6):c['x'] + c['w'] + 6]
     ys, xs = np.nonzero(reg)
     if len(ys):
