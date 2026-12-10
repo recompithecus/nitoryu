@@ -830,3 +830,378 @@ every caption with `Ol' Bread`.
 
 The hero clock, the one column, the single window, the words beside every mark, and a frame
 that does not move. Findings 1–4 are polish; make them without touching any of these.
+
+## Round 5 (spec)
+
+Author: direction. Date: 2026-12-10. This is a spec for the next build, not a review. It sits on
+top of polish4's 3× build (`CLOCK_MAX_M = 3`, the spare height split evenly), committed as
+`c298900` while I wrote it. I measured its `full-*` renders: Thor clock y 67 and lower block
+y 134; 480 column clock y 92 and `k_max` 2; strip last row y 111–119. Where it disagrees with rounds 1–4 or with `UI-DIRECTION.md`,
+follow this section.
+
+What I looked at, as copies under `~/.cache/r5/`:
+
+- `m3-ideal-{thor,beside,strip}.png` from `~/.cache/musashi-mock/clock-variants/stills/`,
+  point-sampled to native px (Thor S = 4, 480 column S = 3, strip S = 2). Measured on
+  `m3-ideal-thor`: the clock is x 11–94 (84×20), the `Tired` unit is x 217–297, the clock line is
+  empty from x 95 to x 216 (122 columns). On `m3-ideal-beside`: the clock is x 8–91, the clock line
+  is empty from x 92 to x 151 (60), and `18` is x 110–123.
+- `menu-config.png` (zao, `/tmp/musashi-evidence/`): the game marks a selected row with the red
+  hand at the row's left end. The selected row's ink does not change.
+- `view/logic.js` (`dayParts`, `spread`, `drawDay`, `drawQuiet`, `drawLive`, `events`), `font.json`
+  (narrow face widths), `docs/FEED.md`, `docs/research.md` row 3 (the 27 skills),
+  `docs/SCOPE-QUESTIONS.md` question 10.
+- The parent's answer about the skills (2026-12-10): names, not a count. On the 480 column and
+  the strip, the names must be one tap away.
+
+Widths of narrow-face runs below are `6 × (n − 1) + right + 1`, with `right` from `font.json`.
+Nothing was seen on the Thor.
+
+### Correction: round 3 gave the wrong room for the night word on the 480 column
+
+Round 3 said that the 480 hour-label row has "about 35" free columns right of `18` (x 116–151).
+That is wrong for the current build. `18` is drawn at x 109–123, so the free run is x 124–151:
+28 columns. `Night?` needs 37. The cause: I measured from the 18 h tick, not from the end of the
+label. The fix is in item 2: on the 480 column the `18` label gives way to the word.
+
+### The five items at a glance
+
+| # | Item | Decision |
+|---|---|---|
+| 1 | The clock line, A17 | `Tired` goes over its gauge (the HUD's HP construction) and the unit moves next to the clock. The empty run moves from between the parts to the end of the line |
+| 2 | Day and night | A night span in `#181838` inside the ruler's well, 18:00–06:00. The word `Night?` in the hour-label row, right-aligned to the ruler's end |
+| 3 | Learned Fusion skills | Thor: a `Fusion:` paragraph of every learned name, full width under the lower block. 480 column and strip: a `Fusion >` count row that opens the names page with one tap |
+| 4 | Standby | The clock turns `ink.quiet` after 1 s of standby. On the Thor and the strip, `Standby` shows in the clock line's free run. Nothing else changes; the blue is not touched |
+| 5 | A change in the quiet tier | A 1 px `#f8f8f8` ring round the changed row, scroll or name, for 2 frames: the same signal as the well flash |
+
+### 1. The clock line (fixes the A17 gap)
+
+| Option | Clock line on the Thor | Ruling |
+|---|---|---|
+| As built: clock left, `Tired` unit right-aligned to x 298 | 122 empty columns between two parts (limit 48) | rejected |
+| Move the unit next to the clock, inline (`Tired`, 2, gauge: 82 wide) | 11 between the parts; 105 empty at the end. Does not fit the 480 column (84 + 11 + 82 > 144) | rejected: two forms of the unit |
+| A longer gauge to fill the run | none | rejected: round 3 fix 4. A long pale bar over the ruler reads as a second ruler |
+| Centre the clock | two runs of about 100 | rejected |
+| **Stacked unit next to the clock** | 11 between the parts; 144 empty at the end | **chosen** |
+
+**The stacked unit.** `Tired` (31 wide, narrow face, `ink.pale`) sits on its own text row. One
+empty row is under it, then the 49×4 gauge. Both are left-aligned. This is the HUD's own HP
+construction: text, one row, bar. The unit is 49×13. Its bottom row is the clock's bottom row.
+With the clock's top at `yc`, `Tired` is on rows `yc+7`–`yc+14` and the gauge on rows
+`yc+16`–`yc+19`. The 70 % notch and the colours do not change.
+
+**Place.** The unit starts 11 empty columns after the clock's box (`clockW(3)` = 84), at every
+size. The rule for the ladder: the unit goes on the clock line when `clockW(m) + 11 + 49 ≤` the
+ruler width. Otherwise it takes its own row, as before. At 3× all three target sizes fit.
+
+| Size | Clock | Empty | `Tired` | Gauge | End of the line |
+|---|---|---|---|---|---|
+| Thor (ruler x 11–298) | x 11–94 | x 95–105 | x 106–136 | x 106–154 | 144 empty, x 155–298 |
+| 480 (ruler x 8–151) | x 8–91 | x 92–102 | x 103–133 | x 103–151 | 0: it ends on the ruler's end |
+| Strip (ruler x 138–377) | x 138–221 | x 222–232 | x 233–263 | x 233–281 | 96 empty, x 282–377 |
+
+- The 480 column gets 12 rows back: the tiredness row goes, so the day tier is 42 rows tall at
+  every size.
+- The free run at the end of the clock line is the slot for `Standby` (item 4).
+- Cost: the hero line no longer reaches x 298. The black now sits at the ragged end of a
+  left-aligned group, over the evening hours, not between two parts. The ruler under it still
+  closes the tier on x 298. A17 changes its reading for this (§13 below).
+
+### 2. Day and night (a labelled guess)
+
+**The span.** It is drawn inside the ruler's `well` (rows `r+2`–`r+5`, where `r` is the ruler's
+top row), in `#181838`. That is `ink.pale`'s outline colour, so it adds no colour. It is the night
+as a darker well. There are two parts. Each stops one column short of the 6 h and 18 h ticks, so
+those two ticks keep their gold on grey edge:
+
+| Size | Pitch | Morning, 00:00–06:00 | Evening, 18:00–24:00 |
+|---|---|---|---|
+| Thor | 12 | x 13–82 | x 228–296 |
+| 480 | 6 | x 10–43 | x 117–149 |
+| Strip | 10 | x 140–197 | x 319–375 |
+
+- The hour ticks inside the span (1–5 h and 19–23 h) draw in `well` `#404040` instead of
+  `gold.0`. A `gold.0` tick on `#181838` cannot be seen.
+- The new-day tick flash lights every tick `#f8f8f8`, as before.
+- The now marker draws over the span.
+- The span is a constant. It does not depend on the feed. It stays with no clock (`--:--`).
+
+**The word.** `Night?` (37 wide, narrow face, `ink.quiet`) sits in the hour-label row. It is
+right-aligned to the ruler's end.
+
+| Size | `Night?` | `18` label | Room |
+|---|---|---|---|
+| Thor | x 262–298 | x 220–234 | 27 empty columns between them |
+| Strip | x 341–377 | x 311–325 | 15 |
+| 480 | x 115–151 | **not drawn** | `18` would overlap. The word starts on the 18 h tick (x 116), so the span's edge carries the hour |
+
+- Rule: an hour label gives way to the night word when fewer than 6 empty columns would
+  separate them. Only the 480 column reaches this rule.
+- The `?` is the short form of "unconfirmed". When §14 item 7 is captured, the word becomes
+  `Night`, and the two spans take the captured hours.
+- Cost: the 480 column reads `6 12 Night?`. It loses its `18`. A longer word, for example
+  `Night (guess)` (77 wide), does not fit at any size: the Thor has 64 free columns.
+
+### 3. The learned Fusion skills
+
+**Thor: every name, always visible.** This is a new tier under the lower block, full width
+(x 11–298):
+
+- `Fusion:` in `ink.pale` (narrow face) runs in as the first word. The learned names follow in
+  `ink.quiet` (narrow face), 6 empty columns apart, and wrap at x 298. A wrapped line starts again
+  at x 11. The pitch is 10, the HUD's text pitch.
+- The order is the game's skill id order (`fusion.py`, 0x01–0x1E): Depress, Mint, Satiate,
+  Antidote, Perfume, Stun, Gunshot, D-kick, Hurl, Fence, Hop, Shrink, Bowl, Steel, Sleepy,
+  Toxin, Rip-off, B.O., Firefly, Clone, Sublime, Acid, Map, 3-Way, Homing, Grenade, Javelin.
+  *Inferred*: that this is the game's own order. The names are the research's words until the
+  game's own words are read on the build host.
+- A name never breaks, not at `-` and not at `.`.
+- **The held skill**, as the game marks a selection:
+  - its name draws in `ink.pale`, not `ink.quiet`. This is the `Lumina:` grammar: equipped pale,
+    others quiet;
+  - the red hand points at its row from the left margin. The hand is an 8×7 glyph-icon at
+    x `col − 9` to `col − 2`, with one empty column before the text (Thor: x 2–9). It uses
+    `hp.missing` `#f80000`, `money` `#f88800` as the light, and the outline `#181838`. It adds no
+    colour.
+  - The hand sits in the margin, so it costs no width. An inline hand would make 27 names need 5
+    rows in the worst case, not 4.
+- 0 learned: the tier is absent. Its rows stay black, kept by the frame. The HUD says `Fusion`.
+- The frame keeps rows for all 27 names: 4 rows, 38 native rows (`10 × 3 + 8`).
+  `tests/test-plan.js` asserts that no subset of the 27 needs more rows than the full set at
+  each width.
+
+**Cost on the Thor, and the arrangements I tried for more air** (`full`, 270 rows; fixed rows:
+the HUD 40, the day 42, the lower block 110, plus the tier):
+
+| Arrangement | Tier rows | Gaps (under the HUD, ruler to lower, lower to the tier) and bottom margin | Ruling |
+|---|---|---|---|
+| No skills (polish4 now) | 0 | about 25 each (25, 25, margin 26) | — |
+| **Run-in paragraph, pitch 10, hand in the margin** | 38 | **9, 9, 9, margin 11** | **chosen** |
+| Hanging label (`Fusion:` in its own column), pitch 10 | 48 | 8, 8, 8, margin 4 (the even share is 7, under G) | rejected |
+| Run-in paragraph, pitch 14 | 50 | 8, 8, 8, margin 2 | rejected |
+| Hand inline before the held name | 48 (worst case) | 8, 8, 8, margin 4 | rejected |
+| Two name columns beside the finds (138 wide, pitch 14) | 14 rows of names: about 190 | does not fit 270 | rejected |
+| Pitch 9 (outlines 1 row apart) | 35 | 10, 10, 10, margin 9 | rejected: one more row of air for cramped text |
+
+- The air that Simon chose on the Thor goes from about 25 rows a gap (100 screen px) to 9
+  (36 px), in every state, because the frame keeps the 27-name room.
+- In `ideal` (5 learned, 1 row) the 30 kept rows are black at the bottom, under the tier.
+- This is the true price of every name on the main screen. I know no arrangement that keeps more
+  air with all 27 visible.
+
+**480 column and strip: a count row, and the names one tap away.**
+
+- The row: `Fusion` in `ink.pale` (narrow face) in the finds word column (the icon cell stays
+  empty), then `>` in `ink.quiet` one space after it, then the count in gold, right-aligned to the
+  finds column's end (480: x 151; strip: x 377). It is the last entry of the quiet tier. On the 480
+  it is a ninth row in `full`. On the strip it is the sixth cell of the two finds columns (column
+  2, row 3), so no row is added.
+- The tap target is the whole row, at least `K.HIT` (48 screen px) tall, centred on the row.
+- **The page.** A tap swaps the lower region for the names. On the 480 the region is from the
+  window's top to the bottom margin. On the strip it is the quiet tier's box. The page shows the
+  same run-in paragraph as the Thor, with the same hand and inks:
+  - 480: the text column is x 18–151 (indented so the hand fits at x 9–16). 27 names take 10 rows
+    (98) of the 205-row region.
+  - Strip: x 138–377, hand at x 129–136. 27 names take 5 rows (48) of 64.
+- The page closes on a tap anywhere in it, 10 s after it opens, or at once when a well or the
+  quiet tier changes, so that the change signal (item 5) is seen.
+- 0 learned: no row, no page.
+- Cost on the 480 column, in rows: the stacked unit gives back 12 rows and the `Fusion >` row takes 14.
+  Net, the column is 2 rows fuller than polish4's build, and 1 row short of a second caption row.
+  So `k_max` on the 480 goes from 2 (polish4, `c298900`) back to 1, as in rounds 3 and 4: the
+  ideal state shows `Ol' Bread 4h00` and not `Milk 9h00`. Gaps 9, bottom margin 11.
+- Cost: on these two sizes the names need a tap, and the window and finds are hidden while the
+  page is open. The tap is not easy to find: `>` is the only hint.
+
+### 4. Standby: the clock says that it is frozen
+
+Round 1 rejected the 40 % dim because it turned the blue to mud. The new signal touches only the
+pale clock and black:
+
+- After the feed has said `standby` for 1000 ms, the clock draws in `ink.quiet` (the
+  `clock-quiet-3` sheet, flat `#7878b8`). The 1 s hold stops a short load between rooms from
+  blinking the clock. Sleep, long loads and cutscenes are longer.
+- On the Thor and the strip, the word `Standby` (43 wide, narrow face, `ink.quiet`) shows in the
+  clock line's free run. It starts 11 empty columns after the gauge, and its bottom row is the
+  clock's bottom row (`yc+12`–`yc+19`): Thor x 166–208, strip x 293–335. It shares the frozen
+  clock's ink, so the two read as one statement.
+- On the 480 column the clock line has no free run, so the quiet clock alone carries the signal.
+- Nothing else changes: the HUD, the bars, the window, the blue, the marker and the gauge keep
+  their live pixels. A22 proves it.
+- Exit: on the first field line, the clock returns to pale and the word goes, in the same cut.
+  After a sleep, this is cell 0 of the new-day moment.
+- Cost: the error (stale) state also draws a quiet clock (after 5 s). On the 480 column, standby
+  and a lost feed then look the same. On the Thor and the strip, the word tells them apart.
+
+### 5. A signal when a find, a scroll or a skill changes
+
+The same signal as the well flash. Today the window does it, and the quiet tier does not.
+
+- **The signal.** A 1 px ring in `#f8f8f8` (`T.flash`, already in the palette), one pixel
+  outside the changed unit's ink box (outline included), for 2 frames (67 ms), step.
+- **The changed unit, and so the ring's box:**
+
+| Change | Unit |
+|---|---|
+| A finds count changes, or a category first appears | that row: from the glyph-icon to the count's last column |
+| A scroll is found | its pair (glyph-icon and name) |
+| The equipped scroll changes | the pair on the `Lumina:` row |
+| A skill is learned | its name in the paragraph (Thor, or an open page); the `Fusion >` row (480 and strip) |
+| The held skill changes | no ring. The hand and the pale ink cut to the new name, and the HUD's label changes in the game |
+
+- Rows and names that move because something arrived above them (the round-4 ruling) do not
+  flash. Only the arrival flashes.
+- A change made during standby flashes on the first field line, as the wells do.
+- No ring on the first line after `valid` turns true, or after a feed gap (the wells' `hasBag`
+  guard).
+- At pitch 14 two rings never touch (each is 10 rows tall). In the paragraph, the 1 px offset
+  leaves one empty row between neighbours.
+- Reduced motion: no ring, as for the wells.
+- Cost: 67 ms is easy to miss when the eye is on the game. A flash in the side of the eye draws
+  the eye, but the panel then shows no lasting "new" mark. I keep one change signal for the whole
+  panel rather than add a second, longer one to the quiet tier.
+
+### The frame at the three target sizes (`full`, native px)
+
+| Block | Thor 310×270 | 480 column 160×360 | Strip 660×130 |
+|---|---|---|---|
+| HUD | y 2–41 | left y 2–41, right y 44–83 | y 2–41, both ends |
+| Gap | 9 | 9 | — |
+| Clock | y 51–70, x 11–94 | y 93–112, x 8–91 | y 2–21, x 138–221 |
+| `Tired` / gauge | y 58–65 / y 67–70, x 106 | y 100–107 / y 109–112, x 103 | y 9–16 / y 18–21, x 233 |
+| Ruler, labels | y 75–82, y 85–92 | y 117–124, y 127–134 | y 26–33, y 36–43 |
+| Gap | 9 | 9 | — |
+| Window (k max) | y 102–206 (k = 3) | y 144–220 (k = 1) | y 2–106, x 390 |
+| Quiet tier, first row | y 106, x 161 | y 229 (9 rows, to 348) | y 55 (5 rows, to 118) |
+| Gap | 9 | — | — |
+| Fusion tier | y 221, 231, 241, 251 (to 258) | the quiet tier's last row | finds column 2, row 3 |
+| Bottom margin | 11 | 11 | 11 |
+
+These numbers follow from polish4's even split (`spread`) with the new blocks. The Fusion tier
+is a third flexible gap of the row form. The plan computes the frame. If polish4's final rule
+differs by a row, the plan wins. A21 then checks the plan's numbers, not this table.
+
+```
+Thor, ideal (native; ×4 for screen px)
+y  2  (dial) HP·98/150                                   ¤      1150  (portrait)
+      ▐yellow▌▐red▌                                      Shrink
+ 41   BP·110/150                                         Day:  1 Mon
+ 51  ███ ███   Tired
+     19:45     ▐███████▌|▐▌                             (Standby in standby only)
+ 75  ╞▓▓▓▓▓▓┼──┼──┼──┼──┼──╪──┼──┼──┼──┼──┼──╪──┼──┼──┼──┼─◉┼──╪▓▓▓▓▓▓▓╡   ▓ = night span
+ 85          6                 12                18           Night?
+102  ┌════ITEMS════┐   Lumina:      ▮ Earth
+     │ [▣][▣][ ]...│   ▮ Water      ▮ Fire
+     │             │   ▮ Bincho              2
+     │ Ol' Bread 4h00  ▮ Minku               1
+     │ Milk      9h00  ▮ Figures             1
+192  └═════════════┘
+221 ☞Fusion: Mint Stun Hop Shrink Steel                        (Shrink pale, others quiet)
+     (rows 231–258 kept black for up to 27 names)
+```
+
+```
+480 column, ideal                 Strip, ideal (the day column, x 138–377)
+ 19:45 Tired                      19:45 Tired          (Standby)
+       ▐██████▌|▐▌                      ▐████▌|▐▌
+ ╞▓▓▓┼┼┼┼╪┼┼┼┼┼╪┼┼┼┼┼◉▓▓▓╡       ╞▓▓▓▓┼┼┼┼┼╪┼┼┼┼┼╪┼┼┼┼◉┼▓▓▓▓╡
+      6     12   Night?                6     12     18     Night?
+ ┌═══ITEMS═══┐                    Lumina:  ▮ Earth
+ ...                              ▮ Water  ▮ Fire
+ ▮ Figures            1           ▮ Bincho      2   ▮ Figures      1
+   Fusion >           5           ▮ Minku       1     Fusion >     5
+```
+
+### Motion (additions to `DIRECTION.md`; every other row stays)
+
+| Element | Kind | Trigger | Property | From → to | Start | Duration | Easing |
+|---|---|---|---|---|---|---|---|
+| Night span | — | none: a constant | — | — | — | — | — |
+| Standby, enter | state | `scene` has been standby for 1000 ms | clock ink; the `Standby` word | `ink.pale` → `ink.quiet`; absent → shown | 1000 ms after the first standby line | cut | — |
+| Standby, exit | state | the first field line | the same | back | 0 | cut | — |
+| Quiet-tier change | answers a game event | a finds count, a scroll, the equipped scroll, or a learned skill changes | a 1 px `#f8f8f8` ring round the unit | absent → shown → absent | 0 | 2 frames (67 ms at 30 fps) | step |
+| Arrival above other rows or names | answers a game event | a new category, scroll or name sorts before others | the later rows or names | old → new place | 0, the same frame as the ring | cut | — |
+| Held skill | answers a game event | `fusion.active` changes | the hand's row; the pale name | old → new | 0 | cut | — |
+| Fusion page, open (480, strip) | user | a tap on `Fusion >` | the lower region | items → names | 0 | cut | — |
+| Fusion page, close | user or event | a tap; 10 s after it opened; a change in a well or the quiet tier | the lower region | names → items | 0 | cut | — |
+
+Reduced motion (`MOTION = false`): no ring. The cuts and the 1 s standby hold stay: the hold
+stops flicker; it is not motion.
+
+### Copy (additions to §10)
+
+| String | Where | Ink, face |
+|---|---|---|
+| `Night?` | the hour-label row, right-aligned to the ruler's end | `ink.quiet`, narrow |
+| `Standby` | the clock line's free run (Thor, strip) | `ink.quiet`, narrow |
+| `Fusion:` | the run-in label of the names (Thor tier; the 480 and strip page) | `ink.pale`, narrow |
+| skill names | after `Fusion:`, in id order; the held one pale | `ink.quiet`, narrow |
+| `Fusion`, `>`, the count | the count row (480, strip) | `ink.pale`, `ink.quiet` (narrow); gold (8 px face) |
+
+The HUD's label is unchanged: `Fusion`, or the held name. Every one of the 27 names fits the
+10-cell field: the longest is `Antidote` (8). `Rip-off` is 7.
+
+### Effect on each §13 check
+
+| # | Effect | Pass |
+|---|---|---|
+| A1 | none: every new mark is on the native grid | as before |
+| A2 | no new colour: the span is `#181838`, the hand uses `#f80000`, `#f88800` and `#181838`, the ring is `#f8f8f8` | ≤ 64 colours, 0 undeclared, on `ideal-thor` **and** `standby-thor` |
+| A3 | none: nothing new is blue | as before |
+| A4 | none | as before |
+| A5 | none beyond polish4 (`c298900`): at 3× the clock's cap is 18 over the text cap of 6 | ≥ 3.0× at every target size |
+| A6 | as polish4 committed (`c298900`): the clock's blobs together ≥ 1× each HUD dial blob, and ≥ 2× the largest blob below the HUD band. New: the hand, the night span and the Fusion tier must not become that largest blob | as `c298900`. If it fails, report it to me with the numbers; do not grow the clock |
+| A7, A8 | none | as before |
+| A9 | the 480 and strip show the names on the Fusion page | exemption declared: the names are one tap away there. 0 other cases |
+| A10 | **extended** | the frame keeps the 27-name rows; no subset of the names needs more; the stacked unit's rule `clockW + 11 + 49 ≤` the ruler; the `18` label gives way only on the 480; the `Fusion >` hit box ≥ 48 screen px; the page's region and rows; the Thor table above |
+| A11 | **changed.** `Night?` (+1); `Fusion:` and the learned names (+1 + n) | `ideal-thor` (5 learned) ≤ 35 words. List each word. Report the count on `full-thor` with no limit |
+| A12 | **extended** | ring: 2 cells (± 1) round exactly the changed unit, and nothing else lit; standby: the clock stays pale for 30 cells (± 1) after the first standby line, then turns quiet in one cell; exit in one cell; hand and page: single cuts. At rest, no other cell-to-cell change |
+| A13 | the hand is a new sprite | on the contact sheet; §7's bar (outline, ≤ 16 colours, no partial alpha) |
+| A14 | none | as before |
+| A15, A20 | the new stress cases below are in the set | my review |
+| A16 | the Fusion tier is in `full`; polish4's even-share clauses (`c298900`) stay | on `full`: empty rows ≤ 33 %; no empty run, and no bottom margin, longer than the plan's `share` + 1 (expected 10 on the Thor) |
+| A17 | **reading changed** | the longest run *between two ink runs* of one text row: ≤ 48 Thor, ≤ 24 480, ≤ 102 strip. Expected: 11 on every clock line. The run after the last ink of the clock line is exempt: it is the left-aligned group's ragged end and the `Standby` slot, and the ruler under it closes the tier. No other row is exempt |
+| A18 | new edges | the Fusion tier on x 11; `Night?` ends on the ruler's end (298, 151, 377); the stacked unit starts on clock end + 12. The hand is a pointer like the marker's overhang: it is blanked before the check |
+| A19 | new marks | the night span is named by `Night?` (the word's row is within 14 of the span); the gauge by `Tired` on the row above (within 14); the hand by the held name on its row. The ring is not a mark at rest |
+| A21 | new positions | every state, the standby stills and the take: the clock line's parts, the Fusion tier's first row (Thor), the `Fusion >` row's place (480, strip), the `Standby` word's place, and on an open page its first row on the window's top. 0 px |
+| **A22** | **new: standby** | on `standby-*`: every clock pixel is an `ink.quiet` colour; `Standby` is at its place (Thor, strip); every pixel outside the clock and the word equals the live still at the same moment (0 differing px), so the blue is not touched |
+| **A23** | **new: change signal** | on the take: every finds, scroll and skill change gives one ring of 2 cells (± 1) round its unit; a row or name that only moved gives none |
+| **A24** | **new: night span** | `#181838` fills exactly the two ranges in the table of item 2, rows `r+2`–`r+5`; the ticks inside are `#404040`; the 6 h and 18 h ticks are `gold.0` on `#404040`; `Night?` ends on the ruler's end |
+
+### Stress cases to add to §11 (render each at the three target sizes)
+
+| Case | Thor | 480 column | Strip |
+|---|---|---|---|
+| Skills 0 | no tier (rows black); HUD `Fusion` | no row | no cell |
+| Skills 1, held | `☞Fusion: Shrink`, pale | `Fusion > 1`; page: one name, hand | the same |
+| Skills 1, none held | `Fusion: Shrink` quiet, no hand; HUD `Fusion` | `Fusion > 1` | the same |
+| Skills 12 | 2 rows | `Fusion > 12`; page 5 rows | page 3 rows |
+| Skills 27 | 4 rows, the gaps 9 | `Fusion > 27`; page 10 rows | page 5 rows |
+| Held `Rip-off` | HUD `Rip-off` (7 cells); the hand on its row; not broken at `-` | page: the same | the same |
+| Longest name `Antidote` (49 columns) on the first or last place of a line | wraps whole | the same at x 18–151 | the same |
+| Names with marks: `B.O.`, `3-Way`, `D-kick` | not broken | the same | the same |
+| Fusion page open | — | the window and finds hidden; the HUD and day unchanged | the quiet tier's box only |
+| Page closes on an item event | — | it closes, and the well rings in the same frame | the same |
+| Standby, after 1 s | quiet clock + `Standby` at x 166 | quiet clock only | quiet clock + `Standby` at x 293 |
+| Standby for under 1 s | no change | no change | no change |
+| Standby with no clock | `--:--` quiet + `Standby` | `--:--` | `--:--` + `Standby` |
+| Time 05:45, 06:00, 18:00, 23:45 | the marker over the morning span, on each boundary tick, at the right end | the same | the same |
+| Change rings | a count, a first scroll, an equipped change, a new skill in the middle of the list (later names shift, only it rings), three at once | the same; the `Fusion >` row rings | the same |
+
+### Other documents
+
+- `FEED.md`: `fusion.learned` is drawn again, as ids in the game's id order. `fusion.active`
+  picks the pale name and the hand. `scene` is unchanged.
+- `SCOPE-QUESTIONS.md` question 10: answered, a quiet list of names (Simon, 2026-12-10).
+- `UI-DIRECTION.md` §9 "Held back": night shading and the skill list leave it. Round 1's rule
+  "the hand nowhere" changes: the hand marks the held skill only. Cost: it is the game's menu
+  cursor, and on the Thor nothing is selectable, so it can suggest a touch that does nothing.
+  The standby dim stays out.
+- The take (`mock/session.json`) needs: a learned skill in the middle of the list, a change of the
+  held skill, a find count change on its own, and a standby of under 1 s.
+
+### What must not be lost
+
+The one grid, the single window, the words beside every mark and the frame that does not move.
+The clock is now smaller by Simon's choice. Do not win the space back with boxes or rules. The
+new parts are quiet ink on black, and the only new colour use is the night's darker well.
