@@ -228,6 +228,7 @@ jobs:
         run: bash scripts/clear_generated.sh
 
       - name: Setup MSYS2 (Windows)
+        id: msys2
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
@@ -243,6 +244,7 @@ jobs:
             mingw-w64-x86_64-shaderc
             curl
             zip
+            unzip
 
       - name: Install deps (Linux)
         if: runner.os == 'Linux'
@@ -590,6 +592,12 @@ jobs:
           else
             python psxrecomp/tools/ci/audit_setup_package_platform_copy.py "${ZIP}"
           fi
+
+      - name: Put MSYS2 unzip on PATH (Windows)
+        # The zip checks below run in Git Bash, which has no unzip.
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo '${{ steps.msys2.outputs.msys2-location }}\usr\bin' >> "$GITHUB_PATH"
 
       - name: Verify zip ships the mod catalog
         shell: bash
