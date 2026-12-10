@@ -85,6 +85,17 @@ def measure(nat, fp, clock_off=0, video=False):
     ys, xs = np.nonzero(inkH[region])[0], np.nonzero(inkV[region])[1]
     if len(ys) and len(xs):
         out['clock y'], out['clock x'] = int(ys.min()) + top - clock_off, int(xs.min()) + cx0
+    if fp.get('inline'):   # the stacked tiredness unit (critique r5, item 1): its first column and row
+        g = d['gauge']
+        region = (slice(c['y'], c['y'] + c['h']), slice(c['x'] + c['w'] + 1, g['x'] + g['w'] + 5))
+        ys, xs = np.nonzero(inkH[region])[0], np.nonzero(inkV[region])[1]
+        if len(ys) and len(xs):
+            out['tired y'], out['tired x'] = int(ys.min()) + c['y'], int(xs.min()) + c['x'] + c['w'] + 1
+    if fp.get('names') == 'tier':   # the Fusion tier's first row (critique r5, item 3)
+        fz = fp['fusion']
+        ys = np.nonzero(inkH[fz['y'] - 4:, max(0, col['x'] - 1):col['right'] + 1].any(axis=1))[0]
+        if len(ys):
+            out['fusion y'] = int(ys.min()) + fz['y'] - 4
     win, q = fp['window'], fp['quiet']
     if form == 'row':
         y0, x0, x1 = win['y'], q['x'] - 1, W
@@ -92,7 +103,8 @@ def measure(nat, fp, clock_off=0, video=False):
         y0, x0, x1 = d['labels']['y'] + 9, col['x'] - 1, col['right'] + 1
     else:
         y0, x0, x1 = win['y'] + win['h'] + 1, col['x'] - 1, col['right'] + 1
-    ys, xs = np.nonzero(inkH[y0:, x0:x1])[0], np.nonzero(inkV[y0:, x0:x1])[1]
+    y1 = fp['fusion']['y'] - 4 if fp.get('names') == 'tier' else H   # not the Fusion tier under it (r5)
+    ys, xs = np.nonzero(inkH[y0:y1, x0:x1])[0], np.nonzero(inkV[y0:y1, x0:x1])[1]
     if len(ys) and len(xs):
         out['quiet y'], out['quiet x'] = int(ys.min()) + y0, int(xs.min()) + x0
     if hud:

@@ -13,6 +13,6 @@ that would make later work wasted.
 | 5 | Food spoil timers: time to the next stage? (derived from state; it can feel like a helper) | yes / stage only / leave it out | a spoil bar under each food's well; the caption names the soonest rename and its time (`Ol' Bread  4h00`) |
 | 6 | Keep the game's saturated menu blue for the panel boxes? | the game's blue, as the CONFIG box / a darker box with the blue only in title bars | the game's blue, on one content-sized ITEMS window only (11 % of the Thor panel) |
 | 7 | ~~Area map~~: settled, the game has no map screen (docs/research.md, claim 6) | | none |
-| 10 | List the Fusion skills learned so far? The HUD shows only the active one, and the game probably has no list (unconfirmed) | a quiet list / active only, as the HUD | active only (rebuild, 2026-12-09) |
+| 10 | List the Fusion skills learned so far? The HUD shows only the active one, and the game probably has no list (unconfirmed) | a quiet list / active only, as the HUD | **answered: names** (Simon, 2026-12-09): a quiet list of the learned names; on the Thor always visible, on the 480 column and the strip one tap away (UI-CRITIQUE.md "Round 5 (spec)", item 3) |
 | 8 | Touch: only switch panels (informs only), as Dread? | informs only / also the game's own menu actions later through the hook | informs only; tabs (ITEMS, FOUND) only at the last rung, below every target size |
 | 9 | Found counts without totals ("Bincho ×2", no "/37")? | as drawn / with totals once that area is done / none | counts only |

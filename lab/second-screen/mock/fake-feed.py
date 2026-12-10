@@ -3,10 +3,12 @@
 """Serve a scripted fake session as JSON lines on a Unix socket, as the real reader will.
 
 Usage: fake-feed.py <session.json> <sock> [--freeze SECONDS] [--once] [--from SECONDS] [--stop-at SECONDS]
+                    [--scene field|standby]
   --freeze S   serve the state at S seconds of the script, still (for screenshots).
   --once       play the script once and then hold its last state (default: loop).
   --from S     start the script at S seconds.
   --stop-at S  stop serving after S real seconds and close the socket (the feed stops: §11 error).
+  --scene X    send every state with this scene (the live twin of a standby still: check A22).
 The schema is docs/FEED.md. A line goes out only when its content changes (the real reader
 repeats nothing either), checked 30 times a second; 't' is the feed's clock in seconds.
 A null 'clock' or 'bag' in a step removes the field (a partial state). Game time goes out in
@@ -73,7 +75,7 @@ def state_at(session, s):
     return st
 
 
-def serve(session, sock_path, freeze, once, start_at, stop_at):
+def serve(session, sock_path, freeze, once, start_at, stop_at, scene=None):
     latest = {'line': b'null\n'}
     cond = threading.Condition()
 
@@ -84,6 +86,8 @@ def serve(session, sock_path, freeze, once, start_at, stop_at):
             now = time.monotonic() - start + start_at
             s = freeze if freeze is not None else (min(now, session['loop']) if once else now % session['loop'])
             st = state_at(session, s)
+            if scene and st.get('valid'):
+                st['scene'] = scene
             body = json.dumps(st, separators=(',', ':'), sort_keys=True)
             if body != last:
                 last = body
@@ -127,7 +131,7 @@ def main():
     args = sys.argv[1:]
     opt = lambda k: float(args[args.index(k) + 1]) if k in args else None
     serve(json.loads(Path(args[0]).read_text()), Path(args[1]), opt('--freeze'), '--once' in args,
-          opt('--from') or 0.0, opt('--stop-at'))
+          opt('--from') or 0.0, opt('--stop-at'), args[args.index('--scene') + 1] if '--scene' in args else None)
 
 
 if __name__ == '__main__':

@@ -12,6 +12,7 @@ const check = (ok, msg) => { if (!ok) { fail++; console.log('  FAIL ' + msg); } 
 const inside = (b, W, H) => b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H && b.w > 0 && b.h > 0;
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const whole = b => [b.x, b.y, b.w, b.h].every(Number.isInteger);
+const box = (x, y, w, h) => ({ x, y, w, h });
 const sig = p => `${p.S}|${p.form}|${p.m}|${p.pitch}|${p.inline}`;
 
 const SECTION5 = [[1240, 1080], [480, 1080], [1320, 260], [620, 540], [1080, 1240], [412, 915], [400, 300]];
@@ -85,12 +86,18 @@ function checkPlan(w, h, hud, c, name = '') {
     // tier ends `margin` (1 or more) above the bottom edge; every tier gap is 8 or more (in every
     // state: the positions are the frame's, the blocks no taller); the spare is split evenly, so
     // no gap and not the margin passes the even share by more than 1 row.
-    const lastBottom = Math.max(...(p.form === 'strip' ? [p.quiet.y + p.quiet.h] :
-        [p.window.y + p.window.h, p.quietL.rows ? p.quiet.y + p.quiet.h : 0]));
+    // The row form's lower block is the window and the quiet tier side by side; the Fusion tier
+    // (critique r5) stands under it.
+    const lowBottom = Math.max(p.window.y + p.window.h, p.quietL.rows ? p.quiet.y + p.quiet.h : 0);
+    const tierF = p.names === 'tier' && p.fusion.h ? p.fusion : null;
+    const lastBottom = p.form === 'strip' ? p.quiet.y + p.quiet.h : tierF ? tierF.y + tierF.h : lowBottom;
     if (p.G !== 2) {
-        if (!c) check(p.margin >= K.MARGIN_MIN && p.margin <= p.share + 1 && lastBottom === p.H - p.margin, `${tag}: last tier ends ${p.H - lastBottom} above the edge (margin ${p.margin}, share ${p.share})`);
+        // The remainder of the split goes to the bottom: with three flexible gaps (the Thor's Fusion
+        // tier, round 5) it can be 3 rows, so the margin may pass the rounded-up share by flex - 1.
+        if (!c) check(p.margin >= K.MARGIN_MIN && p.margin <= p.share + Math.max(1, (p.flex ?? 2) - 1) && lastBottom === p.H - p.margin, `${tag}: last tier ends ${p.H - lastBottom} above the edge (margin ${p.margin}, share ${p.share})`);
         const q = p.quietL.rows ? p.quiet : null;
-        const tiers = ({ row: [p.hudL, p.day.box, p.window], stack: [p.hudR, p.day.box, p.window, q],
+        const lower = box(p.window.x, p.window.y, p.window.w, lowBottom - p.window.y);
+        const tiers = ({ row: [p.hudL, p.day.box, lower, tierF], stack: [p.hudR, p.day.box, p.window, q],
             pages: [p.hudR, p.day.box, p.tabs[0]], strip: [p.day.box, q] })[p.form].filter(Boolean);
         for (let i = 1; i < tiers.length; i++) {
             const gap = tiers[i].y - (tiers[i - 1].y + tiers[i - 1].h);
@@ -161,29 +168,36 @@ for (const [ch, r] of Object.entries(font.narrow_right)) check(RIGHT_N(ch) === r
 check(JSON.stringify(font.advances) === JSON.stringify(OWN_ADV), `font: own advances ${JSON.stringify(font.advances)}, logic ${JSON.stringify(OWN_ADV)}`);
 for (const [ch, l] of Object.entries(font.clock_lead)) if (ch !== ':') check((CLOCK_LEAD[ch] ?? 0) === l, `clock: ${ch} lead ${l}`);
 // The frame at the three target sizes, native px: the round-3 review's columns (UI-CRITIQUE.md,
-// decision 1 and fixes 2-4: the scroll and finds columns, the 480 tiredness unit) with the rows of
-// the 3x clock and the even vertical split (2026-12-09; round 3 had clock 65, ruler 107, window
-// 149, quiet 153 on the Thor; 92, 140, 166, 251 at 480; 2, 32, 2, 58 on the strip).
-const FRAME = { '1240x1080': { clock: 67, ruler: 91, window: 134, quiet: 138, kMax: 3, scrolls: [161, 233], finds: [161], fw: 138 },
-    '480x1080': { clock: 92, ruler: 128, window: 154, quiet: 253, kMax: 2, scrolls: [8, 83], finds: [8], fw: 144 },
-    '1320x260': { clock: 2, ruler: 26, window: 2, quiet: 55, kMax: 3, scrolls: [138, 190, 274, 326], finds: [138, 274], fw: 104 } };
+// decision 1 and fixes 2-4: the scroll and finds columns) with the rows of round 5's frame table
+// (the 3x clock, the stacked tiredness unit, the Fusion tier on the Thor, the `Fusion >` row).
+const FRAME = { '1240x1080': { clock: 51, ruler: 75, window: 102, quiet: 106, kMax: 3, scrolls: [161, 233], finds: [161], fw: 138,
+        tired: [106, 58], gauge: [106, 67], standby: 166, fusion: [221, 38], margin: 11 },
+    '480x1080': { clock: 93, ruler: 117, window: 144, quiet: 229, kMax: 1, scrolls: [8, 83], finds: [8], fw: 144,
+        tired: [103, 100], gauge: [103, 109], standby: null, fusion: null, margin: 11 },
+    '1320x260': { clock: 2, ruler: 26, window: 2, quiet: 55, kMax: 3, scrolls: [138, 190, 274, 326], finds: [138, 274], fw: 104,
+        tired: [233, 9], gauge: [233, 18], standby: 293, fusion: null, margin: 11 } };
 for (const [size, e] of Object.entries(FRAME)) {
-    const [w, h] = size.split('x').map(Number), f = plan(w, h);
-    const got = { clock: f.day.clock.y, ruler: f.day.ruler.y, window: f.window.y, quiet: f.quiet.y, kMax: f.kMax, ...f.grid };
+    const [w, h] = size.split('x').map(Number), f = plan(w, h), d = f.day;
+    const got = { clock: d.clock.y, ruler: d.ruler.y, window: f.window.y, quiet: f.quiet.y, kMax: f.kMax, ...f.grid,
+        tired: [d.tired.x, d.tired.y], gauge: [d.gauge.x, d.gauge.y], standby: d.standby ? d.standby.x : null,
+        fusion: f.fusion ? [f.fusion.y, f.fusion.h] : null, margin: f.margin };
     const bad = Object.keys(e).filter(k => JSON.stringify(got[k]) !== JSON.stringify(e[k]));
     check(!bad.length, `${size} frame: ${bad.map(k => `${k} ${JSON.stringify(got[k])}`).join(', ')}`);
 }
 const thor = plan(1240, 1080, true, content(model(states.ideal)));
 check(thor.m === 3 && thor.window.h === 91 && thor.day.clock.x === 11 && thor.day.ruler.x + thor.day.ruler.w === 299,
       `Thor ideal: m ${thor.m}, window ${JSON.stringify(thor.window)}`);
-const beside = plan(480, 1080);
-check(!beside.inline && beside.day.tired.x === 70 && beside.day.gauge.x + beside.day.gauge.w === 152 && beside.day.gauge.w === K.GAUGE,
+const beside = plan(480, 1080);   // round 5: the stacked unit ends on the ruler's end
+check(beside.inline && beside.day.gauge.x + beside.day.gauge.w === 152 && beside.day.gauge.w === K.GAUGE,
       `480 tiredness: Tired at ${beside.day.tired.x}, gauge ${JSON.stringify(beside.day.gauge)}`);
 // The floor (critique r3, decision 3): for each height, the least width that fits a layout (below
 // it the pages rung is cut by the window). A change that moves the floor up fails here; the remedy
 // for a window below it is HUD = false in view/logic.js (it frees the HUD band's rows).
-const FLOOR = { true: { 120: 591, 140: 591, 160: 591, 180: 591, 200: 255, 240: 255, 260: 204, 300: 138, 1080: 138 },
-    false: { 120: 342, 140: 342, 160: 244, 180: 138, 200: 138, 240: 138, 260: 138, 300: 138, 1080: 138 } };
+// Round 5 (the parent's ruling, 2026-12-10): the `Fusion >` row, the learned-skill names Simon
+// asked for, needs 14 rows; it raised 200 (255 -> 591), 260 (204 -> 255) and 160 without the HUD
+// (244 -> 342).
+const FLOOR = { true: { 120: 591, 140: 591, 160: 591, 180: 591, 200: 591, 240: 255, 260: 255, 300: 138, 1080: 138 },
+    false: { 120: 342, 140: 342, 160: 342, 180: 138, 200: 138, 240: 138, 260: 138, 300: 138, 1080: 138 } };
 const leastWidth = (h, hud) => { for (let w = 40; w <= 2000; w++) if (!plan(w, h, hud).cut) return w; return null; };
 const floorRows = [];
 for (const hud of [true, false]) for (const [h, most] of Object.entries(FLOOR[hud])) {

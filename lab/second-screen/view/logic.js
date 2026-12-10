@@ -1,5 +1,5 @@
 // Brave Fencer Musashi second screen: MOCK-UP view logic (docs/UI-DIRECTION.md, as changed by
-// docs/UI-CRITIQUE.md rounds 2 and 3). tick(state, env) gets the newest feed line (docs/FEED.md)
+// docs/UI-CRITIQUE.md rounds 2-5). tick(state, env) gets the newest feed line (docs/FEED.md)
 // and the window size; it returns the properties of Main in main.slint, which only draws.
 // Everything is laid out on one native canvas in whole native px and drawn at one integer scale
 // S (§4.1). plan(w, h, hud) picks S, the form, the ladder step and every position from the size
@@ -18,6 +18,7 @@ const T = {
     gold: ['#181000', '#403008', '#503810', '#705010', '#988020', '#c09828', '#e8d038', '#f8f048'],
     rivet: '#e8e8c0', well: '#404040', rim: '#f8f8f8', rimIn: '#b3badd', slot: '#00045c',
     tired: '#b8b8e0', flash: '#f8f8f8',
+    night: '#181838',   // the night span in the ruler's well: ink.pale's outline colour (critique r5, item 2)
     fill: [[0x00, 0x04, 0x5c], [0x00, 0x04, 0xcd]],   // window body, top to bottom
     title: [[0x00, 0x08, 0xc0], [0x00, 0x00, 0xb0]],  // window title bar
 };
@@ -28,7 +29,8 @@ const FILL_STEPS = 15, TITLE_STEPS = 3;  // the gradients in bands (15-bit colou
 const CELL_H = 9;
 // The layout (view/layout.js): the measures K, the text metrics and plan().
 const makeLayout = typeof module !== 'undefined' ? require('./layout.js') : (0, eval)(host.readJson('layout.js'));
-const { K, ADV, NARROW, RIGHT, RIGHT_N, OWN_ADV, TIGHT, step, runW, clockW, clamp, box, REF, FULL, plan } = makeLayout({ clockMax: CLOCK_MAX_M });
+const { K, ADV, NARROW, RIGHT, RIGHT_N, OWN_ADV, TIGHT, step, runW, clockW, clamp, box, REF, FULL, plan,
+    SKILLS, SKILL_NAME, paragraph } = makeLayout({ clockMax: CLOCK_MAX_M });
 const GLYPHS = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f·¤';
 const CLOCK = '0123456789:-';  // the clock sheets' order (tools/make-font.py)
 const CLOCK_LEAD = { '-': 1 };  // empty glyph columns before the ink (font.json clock_lead)
@@ -51,8 +53,12 @@ const ITEM_ART = (it) => (it.id === 'bread' || it.id === 'milk') ? `item-${it.id
 
 function model(s) {
     const c = s.clock && typeof s.clock.min === 'number' ? s.clock : null;
+    // Learned skills (docs/FEED.md, critique r5): ids, drawn in the game's id order; the held one
+    // (`fusion.active`) is named by the HUD and drawn pale in the list.
     const f = s.fusion ?? {};
-    const held = (f.learned ?? []).find(x => x.id === f.active);
+    const learned = new Set((Array.isArray(f.learned) ? f.learned : []).map(x => (typeof x === 'string' ? x : x?.id)));
+    const skills = SKILLS.map(([id]) => id).filter(id => learned.has(id));
+    const held = skills.includes(f.active) ? f.active : null;
     const bag = (Array.isArray(s.bag) ? s.bag : []).slice(0, 12).map(it => (
         { key: `${it.id}|${it.name}`, name: it.name, art: ITEM_ART(it), next: it.next_min ?? null }));
     // Perishable foods, soonest rename first (the caption rows; critique r2, defect 4).
@@ -62,7 +68,7 @@ function model(s) {
     const equipped = found.includes(sc.equipped) ? sc.equipped : null;
     return {
         hp: hud3(s.hp), bp: hud3(s.bp), money: clamp(Math.floor(s.drans ?? 0), 0, 9999999),
-        skill: held ? held.name : 'Fusion',
+        skill: held ? SKILL_NAME[held] : 'Fusion', skills, held,
         day: c ? c.day : null, dow: c ? c.dow : '', min: c ? clamp(Math.floor(c.min), 0, 1439) : null,
         tired: c && typeof s.sleep === 'number' ? clamp(s.sleep, 0, 1) : null,
         bag, perish, hasBag: Array.isArray(s.bag),
@@ -72,7 +78,7 @@ function model(s) {
 }
 // What the lower tiers must hold (plan's c).
 const content = m => ({ perish: m.perish.length, finds: m.finds.length, equipped: !!m.equipped,
-    others: m.scrolls.length - (m.equipped ? 1 : 0) });
+    others: m.scrolls.length - (m.equipped ? 1 : 0), skills: m.skills });
 
 // ---- Drawing helpers: everything in native px; Slint multiplies by S -----------------------
 const col = h => `color:${h}`;
@@ -163,12 +169,14 @@ function drawHud(p, m, o) {
     icon(o, 'hudR', 'portrait', R.x + 84, R.y, 39, 39, 'the HUD dial');
 }
 
-function drawDay(p, m, o) {
+function drawDay(p, m, o, standby) {
     const r = p.day.ruler, P = p.pitch;
     if (m.tired != null) {
         txt(o, 'day', 'Tired', p.day.tired.x, p.day.tired.y, 'pale', NARROW);
         mark(o, 'day', 'tiredness gauge', p.day.gauge);
     }
+    // Standby (critique r5, item 4): the word in the clock line's free run, beside the quiet clock.
+    if (standby && p.day.standby) txt(o, 'day', 'Standby', p.day.standby.x, p.day.standby.y, 'quiet', NARROW);
     if (m.min != null) mark(o, 'day', 'now marker', box(r.x, r.y - 1, r.w, 9), 'named by the clock');
     o.base.push({ ...r, c: col(T.gold[1]) });
     o.base.push({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: 6, c: col(T.gold[3]) });
@@ -177,9 +185,18 @@ function drawDay(p, m, o) {
     o.base.push({ x: r.x + 2, y: r.y + 2, w: r.w - 4, h: 4, c: col(T.well) });
     for (const x of [r.x, r.x + r.w - 2]) o.base.push({ x, y: r.y + 3, w: 2, h: 2, c: col(T.rivet) });
     mark(o, 'day', 'ruler', r);
+    // The night (critique r5, item 2, a labelled guess): two spans in the well, 00-06 and 18-24,
+    // each one column short of the 6 h and 18 h ticks; `Night?` right-aligned to the ruler's end
+    // on the label row. A label gives way when under DAY_GAP empty columns would part them.
+    for (const [x0, x1] of [[r.x + 2, r.x + 6 * P - 1], [r.x + 18 * P + 1, r.x + r.w - 3]]) {
+        o.base.push({ x: x0, y: r.y + 2, w: x1 - x0 + 1, h: 4, c: col(T.night) });
+        mark(o, 'day', 'night span', box(x0, r.y + 2, x1 - x0 + 1, 4));
+    }
+    const nightX = r.x + r.w - runW('Night?', NARROW);
+    txt(o, 'day', 'Night?', nightX, p.day.labels.y, 'quiet', NARROW);
     for (const hr of [6, 12, 18]) {
-        const s = String(hr);
-        txt(o, 'day', s, r.x + hr * P - 4 * s.length + 1, p.day.labels.y, 'quiet');
+        const s = String(hr), x = r.x + hr * P - 4 * s.length + 1;
+        if (nightX - (x + runW(s)) >= K.DAY_GAP) txt(o, 'day', s, x, p.day.labels.y, 'quiet');
     }
 }
 
@@ -219,25 +236,51 @@ function drawQuiet(p, m, o) {
     const b = p.quiet, q = p.quietL, g = p.grid;
     if (!q.rows) return;
     let y = b.y, rest = m.scrolls;
-    const named = (k, x, yy, ink) => {
+    const named = (k, x, yy, ink, unit) => {
         icon(o, 'quiet', `scroll-${k}`, x, yy, 8, 8);
         txt(o, 'quiet', SCROLLS[k], x + 8 + K.ICON_GAP, yy, ink, NARROW);
+        o.units[unit] = box(x, yy, 8 + K.ICON_GAP + runW(SCROLLS[k], NARROW), 8);   // the ring's unit (r5, item 5)
     };
     if (m.equipped) {
         txt(o, 'quiet', 'Lumina:', g.scrolls[0], y, 'pale', NARROW);
-        named(m.equipped, g.scrolls[1], y, 'pale');
+        named(m.equipped, g.scrolls[1], y, 'pale', 'lumina');
         rest = m.scrolls.slice(1);
         y += K.ROW;
     }
-    rest.forEach((k, i) => named(k, g.scrolls[i % q.perRow], y + Math.floor(i / q.perRow) * K.ROW, 'quiet'));
+    rest.forEach((k, i) => named(k, g.scrolls[i % q.perRow], y + Math.floor(i / q.perRow) * K.ROW, 'quiet', `scroll:${k}`));
     y += Math.ceil(rest.length / q.perRow) * K.ROW;
-    const rows = Math.ceil(m.finds.length / q.findCols);
+    const entries = m.finds.length + (q.count ? 1 : 0), rows = Math.ceil(entries / q.findCols);
+    const at = i => { const c = Math.floor(i / rows); return [g.finds[c], y + (i - c * rows) * K.ROW]; };
     m.finds.forEach((f, i) => {
-        const c = Math.floor(i / rows), x = g.finds[c], fy = y + (i - c * rows) * K.ROW;
+        const [x, fy] = at(i);
         icon(o, 'quiet', `find-${FIND_ART[f.k]}`, x, fy, 8, 8);
         txt(o, 'quiet', f.word, x + 8 + K.ICON_GAP, fy, 'pale', NARROW);
         txtRight(o, 'quiet', String(f.n), x + g.fw, fy, 'gold');
+        o.units[`find:${f.k}`] = box(x, fy, g.fw, 8);
     });
+    // The `Fusion >` count row (critique r5, item 3), last: off the row form the names are one
+    // tap away. The icon cell stays empty; the whole row is the tap target, K.HIT tall at least.
+    if (q.count) {
+        const [x, fy] = at(m.finds.length), wx = x + 8 + K.ICON_GAP;
+        txt(o, 'quiet', 'Fusion', wx, fy, 'pale', NARROW);
+        txt(o, 'quiet', '>', wx + 7 * NARROW, fy, 'quiet', NARROW);
+        txtRight(o, 'quiet', String(m.skills.length), x + g.fw, fy, 'gold');
+        o.units.fusionrow = box(wx, fy, x + g.fw - wx, 8);
+        const hh = Math.max(K.ROW, Math.ceil(K.HIT / p.S));
+        o.hits.push({ id: 'fusion', ...box(x, clamp(fy + 4 - Math.floor(hh / 2), 0, p.H - hh), g.fw, hh) });
+    }
+}
+
+// The Fusion names (critique r5, item 3): the run-in paragraph in a box (the Thor's tier, or the
+// page on the other forms). `Fusion:` and the held name in ink.pale, the others in ink.quiet. The
+// held skill is marked by the brighter ink only (the parent's override of the spec's red hand: on
+// a touch panel the menu cursor looks tappable, and the HUD already names the held skill).
+function drawFusion(p, m, o, b) {
+    for (const wd of paragraph(m.skills, b.x, b.x + b.w).words) {
+        const y = b.y + wd.line * K.PARA;
+        txt(o, 'fusion', wd.s, wd.x, y, wd.id == null || wd.id === m.held ? 'pale' : 'quiet', NARROW);
+        if (wd.id) o.units[`skill:${wd.id}`] = box(wd.x, y, wd.w, 8);
+    }
 }
 
 function drawTabs(p, page, o) {
@@ -248,20 +291,28 @@ function drawTabs(p, page, o) {
     }
 }
 
-function drawStatic(p, m, page) {
-    const o = { base: [], art: [], text: [], strings: [], runs: [], marks: [] };
+// fusion: the Fusion page is open (off the row form, with names learned); standby: the
+// standby signal shows (critique r5, items 3 and 4).
+function drawStatic(p, m, page, fusion = false, standby = false) {
+    const o = { base: [], art: [], text: [], strings: [], runs: [], marks: [], units: {}, hits: [] };
     drawHud(p, m, o);
-    drawDay(p, m, o);
-    const showItems = p.form !== 'pages' || page === 'items';
-    const showFound = p.form !== 'pages' || page === 'found';
+    drawDay(p, m, o, standby);
+    const open = fusion && p.names !== 'tier' && m.skills.length > 0;
+    const showItems = !(open && p.form !== 'strip') && (p.form !== 'pages' || page === 'items');
+    const showFound = !open && (p.form !== 'pages' || page === 'found');
     if (showItems) drawWindow(p, m, o);
     if (showFound) drawQuiet(p, m, o);
+    if (open) {
+        drawFusion(p, m, o, p.page);
+        o.hits.push({ id: 'close', ...p.page });   // a tap anywhere in the page closes it
+    }
+    if (p.names === 'tier' && p.fusion.h) drawFusion(p, m, o, p.fusion);
     if (p.form === 'pages') drawTabs(p, page, o);
     return o;
 }
 
 // ---- The live layer: values that move (bars, ticks, flashes) -------------------------------
-function drawLive(p, m, mo) {
+function drawLive(p, m, mo, o) {
     const out = [];
     if (p.hudL) {
         const L = p.hudL;
@@ -278,7 +329,16 @@ function drawLive(p, m, mo) {
     const r = p.day.ruler, P = p.pitch;
     for (let hr = 1; hr < 24; hr++) {
         const long = hr % 6 === 0;
-        out.push({ x: r.x + hr * P, y: r.y + (long ? 2 : 4), w: 1, h: long ? 4 : 2, c: col(mo.ticksLit ? T.flash : T.gold[0]) });
+        const night = hr < 6 || hr > 18;   // a gold.0 tick cannot be seen on the night span (r5, item 2)
+        out.push({ x: r.x + hr * P, y: r.y + (long ? 2 : 4), w: 1, h: long ? 4 : 2,
+            c: col(mo.ticksLit ? T.flash : night ? T.well : T.gold[0]) });
+    }
+    // The change ring (critique r5, item 5): 1 px of T.flash one pixel outside the changed unit.
+    for (const key of mo.rings) {
+        const u = o.units[key];
+        if (!u) continue;
+        for (const e of [[u.x - 1, u.y - 1, u.w + 2, 1], [u.x - 1, u.y + u.h, u.w + 2, 1], [u.x - 1, u.y, 1, u.h], [u.x + u.w, u.y, 1, u.h]])
+            out.push({ x: e[0], y: e[1], w: e[2], h: e[3], c: col(T.flash) });
     }
     if (p.form !== 'pages' || mo.page === 'items') {
         const W0 = p.wells;
@@ -298,12 +358,15 @@ const markerX = (p, min) => Math.min(24 * p.pitch - 1, Math.floor(min * p.pitch 
 let mem = null;
 function reset() {
     mem = { size: null, sizeAt: 0, settled: false, shown: null, prevKeys: null, newDay: null, flash: {},
-            page: 'items', discAt: null, cache: { key: null, o: null } };
+            page: 'items', discAt: null, cache: { key: null, o: null },
+            ring: {}, fusion: null, standbyAt: null, gap: false };
 }
 reset();
 
 function on(name, args) {
     if (name === 'page' && (args[0] === 'items' || args[0] === 'found')) mem.page = args[0];
+    if (name === 'page' && args[0] === 'fusion') mem.fusion = { at: null };   // opened: timed from the next tick
+    if (name === 'page' && args[0] === 'close') mem.fusion = null;
     return null;
 }
 
@@ -315,7 +378,7 @@ function stepped(a, b, t, at, dur) {
 }
 
 function motion(p, m, t) {
-    const mo = { ticksLit: false, wells: [], tired: m.tired, markerX: m.min == null ? null : markerX(p, m.min), busy: false };
+    const mo = { ticksLit: false, wells: [], rings: [], tired: m.tired, markerX: m.min == null ? null : markerX(p, m.min), busy: false };
     const nd = mem.newDay;
     if (nd && MOTION) {
         const at = nd.at + K.FLASH_S;
@@ -330,6 +393,9 @@ function motion(p, m, t) {
     if (MOTION) for (const [i, at] of Object.entries(mem.flash)) {
         if (t - at < K.FLASH_S) { mo.wells.push(Number(i)); mo.busy = true; }
     }
+    if (MOTION) for (const [key, at] of Object.entries(mem.ring)) {
+        if (t - at < K.FLASH_S) { mo.rings.push(key); mo.busy = true; }
+    }
     return mo;
 }
 
@@ -338,10 +404,22 @@ function events(prev, m, prevScene, scene, t) {
     if (!prev) return;
     if (prevScene !== 'field' && scene === 'field' && m.day != null && prev.day != null && m.day > prev.day)
         mem.newDay = { at: t, tired: prev.tired };
+    let changed = false;
     for (let i = 0; i < 12; i++) {
         const a = prev.bag[i]?.key ?? '', b = m.bag[i]?.key ?? '';
-        if (a !== b && prev.hasBag && m.hasBag) mem.flash[i] = t;
+        if (a !== b && prev.hasBag && m.hasBag) { mem.flash[i] = t; changed = true; }
     }
+    // The quiet tier (critique r5, item 5): only an arrival or a changed count rings; a row or a
+    // name that moves because something arrived above it does not; the held skill does not.
+    const ring = key => { mem.ring[key] = t; changed = true; };
+    const was = Object.fromEntries(prev.finds.map(f => [f.k, f.n]));
+    for (const f of m.finds) if (was[f.k] !== f.n) ring(`find:${f.k}`);
+    for (const k of m.scrolls) if (!prev.scrolls.includes(k) && k !== m.equipped) ring(`scroll:${k}`);
+    if (m.equipped && m.equipped !== prev.equipped) ring('lumina');
+    const fresh = m.skills.filter(id => !prev.skills.includes(id));
+    for (const id of fresh) ring(`skill:${id}`);
+    if (fresh.length) ring('fusionrow');
+    if (changed) mem.fusion = null;   // the page closes, so the change is seen (r5, item 3)
 }
 
 // ---- Tick ----------------------------------------------------------------------------------
@@ -355,57 +433,70 @@ function tick(state, env) {
     if (!mem.settled && t - mem.sizeAt < 0.15) return { ready: false, busy: true };
     mem.settled = true;
     if (!state || state.valid !== true) {
-        mem.shown = null; mem.newDay = null; mem.flash = {};
+        mem.shown = null; mem.newDay = null; mem.flash = {}; mem.ring = {}; mem.fusion = null; mem.standbyAt = null;
         return { ready: false, busy: false };
     }
-    // Standby (sleep, load, cutscene): the values freeze at the last field state (§8).
+    // Standby (sleep, load, cutscene): the values freeze at the last field state (§8). After
+    // STANDBY_S of standby the clock turns quiet and `Standby` shows (critique r5, item 4).
     const scene = state.scene === 'field' ? 'field' : 'standby';
+    if (scene === 'standby' && mem.standbyAt == null) mem.standbyAt = t;
+    if (scene === 'field') mem.standbyAt = null;
+    const standby = mem.standbyAt != null && t - mem.standbyAt >= K.STANDBY_S;
     if (scene === 'field' || !mem.shown) {
         const m = model(state);
-        if (mem.shown) events(mem.shown.m, m, mem.shown.scene, scene, t);
+        // No change signal on the first line after a feed gap (as the wells' hasBag guard).
+        if (mem.shown && !mem.gap) events(mem.shown.m, m, mem.shown.scene, scene, t);
         mem.shown = { m, scene };
+        mem.gap = false;
     } else mem.shown.scene = scene;
     const m = mem.shown.m;
     // The feed stopped (§11 error): the last values stay; after 5 s the clock turns quiet.
     if (env.connected !== false) mem.discAt = null;
-    else if (mem.discAt == null) mem.discAt = t;
+    else { if (mem.discAt == null) mem.discAt = t; mem.gap = true; }
     const stale = mem.discAt != null && t - mem.discAt >= K.STALE_S;
 
     const p = plan(env.w, env.h, HUD, content(m));
-    const key = `${size}|${mem.page}|${JSON.stringify(m)}`;
-    if (mem.cache.key !== key) mem.cache = { key, o: drawStatic(p, m, mem.page) };
+    // The Fusion page (critique r5, item 3): off the row form, with names; closes after PAGE_S.
+    if (mem.fusion && (p.names === 'tier' || !m.skills.length)) mem.fusion = null;
+    if (mem.fusion && mem.fusion.at == null) mem.fusion.at = t;
+    if (mem.fusion && t - mem.fusion.at >= K.PAGE_S) mem.fusion = null;
+    const key = `${size}|${mem.page}|${!!mem.fusion}|${standby}|${JSON.stringify(m)}`;
+    if (mem.cache.key !== key) mem.cache = { key, o: drawStatic(p, m, mem.page, !!mem.fusion, standby) };
     const o = mem.cache.o;
     const mo = motion(p, m, t);
     mo.page = mem.page;
+    if (mem.fusion && p.form !== 'strip') mo.wells = [];   // the window is hidden behind the page
     const clock = [];
     const c = p.day.clock;
-    const quiet = m.min == null || stale;
+    const quiet = m.min == null || stale || standby;
     clockRun(clock, m.min == null ? '--:--' : clockText(m.min), c.x, c.y, quiet ? 'quiet' : 'pale', p.m);
     const r = p.day.ruler;
     return {
         ready: true,
-        busy: mo.busy || (mem.discAt != null && !stale),
+        // Keep ticking while a timer runs: the stale clock, the standby hold, the open page.
+        busy: mo.busy || (mem.discAt != null && !stale) || (mem.standbyAt != null && !standby) || !!mem.fusion,
         s: p.S, ox: p.ox, oy: p.oy, cw: p.W, ch: p.H,
-        base: o.base, art: o.art, text: o.text, clock, live: drawLive(p, m, mo),
+        base: o.base, art: o.art, text: o.text, clock, live: drawLive(p, m, mo, o),
         // The marker is a one-item list, so it moves in the same frame as the other lists
         // (Slint shows a changed list one frame after a scalar set with it).
         marker: mo.markerX == null ? [] : [{ x: r.x + mo.markerX - 4, y: r.y - 1, w: 9, h: 9, sx: 0, sy: 0, sw: 9, sh: 9, src: 'img:art/marker.png' }],
-        hits: p.tabs.map(tb => ({ id: tb.id, ...tb.hit })),
+        hits: [...p.tabs.map(tb => ({ id: tb.id, ...tb.hit })), ...o.hits],
     };
 }
 
 const clockText = min => `${two(Math.floor(min / 60))}:${two(min % 60)}`;
 
 // For tests (node): the visible strings at rest, and the drawing, for one state and size.
-function inspect(state, w, h, page = 'items') {
-    const m = model(state), p = plan(w, h, HUD, content(m)), o = drawStatic(p, m, page);
+function inspect(state, w, h, page = 'items', fusion = false, standby = false) {
+    const m = model(state), p = plan(w, h, HUD, content(m)), o = drawStatic(p, m, page, fusion, standby);
     const clock = m.min == null ? '--:--' : clockText(m.min);
     return { plan: p, model: m, strings: [clock, ...o.strings], static: o };
 }
 const palette = () => [
     ...Array.from({ length: FILL_STEPS }, (_, i) => band(T.fill, i, FILL_STEPS)),
     ...Array.from({ length: TITLE_STEPS }, (_, i) => band(T.title, i, TITLE_STEPS)),
-    T.hp, T.miss, T.bp, T.frame, ...T.gold, T.rivet, T.well, T.rim, T.rimIn, T.slot, T.tired, T.flash,
+    T.hp, T.miss, T.bp, T.frame, ...T.gold, T.rivet, T.well, T.rim, T.rimIn, T.slot, T.tired, T.flash, T.night,
 ];
 
-if (typeof module !== 'undefined') module.exports = { plan, model, content, tick, on, reset, inspect, palette, K, T, REF, FULL, markerX, runW, RIGHT, RIGHT_N, OWN_ADV, CLOCK_LEAD };
+if (typeof module !== 'undefined') module.exports = { plan, model, content, tick, on, reset, inspect, palette, K, T, REF, FULL, markerX, runW, RIGHT, RIGHT_N, OWN_ADV, CLOCK_LEAD,
+    SKILLS, paragraph };

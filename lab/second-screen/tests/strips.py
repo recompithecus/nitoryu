@@ -7,7 +7,8 @@ The take starts a little after the feed, so the script finds the new day in the 
 frame run with the ruler ticks lit) and places every other row by the session's feed times from
 there. The layout follows the content, so each row is cropped with the plan of its moment.
 Writes out/take/strip-<row>.png (30 fps: one cell = one frame; the marker row at 10 fps) and the
-reduced clip's new day, and prints the frame numbers it used."""
+reduced clip's new day, and prints the frame numbers it used. Round 5 adds ring, skill,
+standby-enter and standby-short."""
 import importlib.util
 import json
 import subprocess as sp
@@ -65,7 +66,13 @@ def main():
             ('hp', 37.0 - .1, .4, lambda p: p['hudL'], 2, 30),
             ('tired70', 24.0 - .1, .4, lambda p: p['day']['gauge'], 12, 30),
             ('marker', 29.0, 3.0, lambda p: p['day']['ruler'], 4, 10),
-            ('standby', 44.0 - .2, .8, None, 0, 30)]
+            ('standby', 44.0 - .2, .8, None, 0, 30),
+            # round 5: the change ring (a count on its own; a skill in the middle of the list) and the
+            # standby hold (1 s, then the quiet clock and `Standby`; a standby under 1 s changes nothing)
+            ('ring', 13.0 - .1, .4, lambda p: p['quiet'], 3, 30),
+            ('skill', 20.0 - .1, .4, lambda p: p['fusion'], 3, 30),
+            ('standby-enter', 25.0 - .1, 1.4, lambda p: p['day']['box'], 4, 30),
+            ('standby-short', 35.5 - .1, .8, lambda p: p['day']['box'], 4, 30)]
     for name, feed_s, secs, part, pad, fps in rows:
         ps = [lm.plan_at(timeline, feed_s), lm.plan_at(timeline, feed_s + secs)]
         crop = box(ps[0], [part(p) for p in ps], pad) if part else None

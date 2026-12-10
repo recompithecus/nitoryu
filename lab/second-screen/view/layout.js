@@ -19,6 +19,9 @@ const K = {
     TAB_H: 14, HIT: 48, STALE_S: 5, FLASH_S: 2 / 30, MOVE_S: 0.4,
     TIRED_W: 82, TIRED_TXT: 33, GAUGE: 49, OVERHANG: 4, // "Tired" (31) + 2 + gauge; the marker's half width
     DAY_GAP: 6,                       // the least empty columns between `Day:` and its value, outline to outline
+    TIRED_GAP: 11,                    // empty columns between the clock and the stacked tiredness unit (r5, item 1)
+    PARA: 10, WORD_GAP: 6,            // the Fusion paragraph: line pitch (the HUD's), empty columns between names (r5, item 3)
+    PAGE_S: 10, STANDBY_S: 1,         // the Fusion page closes by itself after 10 s; standby shows after 1 s (r5, items 3, 4)
 };
 const ADV = 8, NARROW = 6;   // the advance of the 8 px face and of the narrow face
 // The last outline column of a glyph in the 8 px face (font.json right), so a right-aligned run
@@ -55,16 +58,47 @@ function runW(str, adv = ADV, own = OWN_ADV) {
 // departure 7; caption rows yield to 1 before the clock shrinks). FULL is the fullest content:
 // its layout is the frame, and every position of every state comes from it (critique r3,
 // decision 1). No content needs more rows than FULL: 5 scrolls fill as many rows unequipped.
-const REF = { perish: 1, finds: 5, equipped: true, others: 4 };
-const FULL = { perish: K.CAP_MAX, finds: 5, equipped: true, others: 4 };
+// The learned Fusion skills (critique r5, item 3) count too: all 27, in the game's id order.
+// The names are the research's words (docs/research.md row 3, AP-World fusion.py), placeholders
+// until the game's own words are read; inferred: the id order is the game's own order.
+const SKILLS = [['depress', 'Depress'], ['mint', 'Mint'], ['satiate', 'Satiate'], ['antidote', 'Antidote'],
+    ['perfume', 'Perfume'], ['stun', 'Stun'], ['gunshot', 'Gunshot'], ['dkick', 'D-kick'], ['hurl', 'Hurl'],
+    ['fence', 'Fence'], ['hop', 'Hop'], ['shrink', 'Shrink'], ['bowl', 'Bowl'], ['steel', 'Steel'],
+    ['sleepy', 'Sleepy'], ['toxin', 'Toxin'], ['ripoff', 'Rip-off'], ['bo', 'B.O.'], ['firefly', 'Firefly'],
+    ['clone', 'Clone'], ['sublime', 'Sublime'], ['acid', 'Acid'], ['map', 'Map'], ['threeway', '3-Way'],
+    ['homing', 'Homing'], ['grenade', 'Grenade'], ['javelin', 'Javelin']];
+const SKILL_NAME = Object.fromEntries(SKILLS);
+const ALL = SKILLS.map(([id]) => id);
+const REF = { perish: 1, finds: 5, equipped: true, others: 4, skills: ALL };
+const FULL = { perish: K.CAP_MAX, finds: 5, equipped: true, others: 4, skills: ALL };
+
+// The Fusion paragraph (critique r5, item 3): `Fusion:` runs in, then the learned names in id
+// order, WORD_GAP empty columns apart (outline to outline), wrapping whole (a name never breaks)
+// at `right`; lines pitch PARA. Words at x relative to x0. No names: no paragraph (0 rows).
+function paragraph(ids, x0, right) {
+    if (!ids || !ids.length) return { words: [], rows: 0, h: 0 };
+    const words = [];
+    let x = x0, line = 0;
+    for (const [s, id] of [['Fusion:', null], ...ids.map(id => [SKILL_NAME[id], id])]) {
+        const w = runW(s, NARROW);
+        if (x > x0 && x + w > right) { x = x0; line++; }
+        words.push({ s, id, x, line, w });
+        x += w + K.WORD_GAP;
+    }
+    return { words, rows: line + 1, h: K.PARA * line + 8 };
+}
 const winH = (k, titled = true) => (k > 0 ? K.WIN_BASE + K.ROW * k : K.WIN_BARE) - (titled ? 0 : K.TITLE);
 
 // The quiet tier: the Lumina row, the other scrolls 2 a row per finds column, then the finds
 // (one column; two on the strip). Rows pitch 14; a row is 8 tall (outline, cap 6, outline).
-function quietRows(c, form) {
+// Where the names do not stand in a tier (every form but the row form with room for the tier),
+// the learned skills are one more finds entry, the `Fusion >` count row, last (critique r5,
+// item 3): a ninth row on the 480 column, the sixth cell of the strip's two columns.
+function quietRows(c, form, tier = false) {
     const findCols = form === 'strip' ? 2 : 1, perRow = 2 * findCols;
-    const rows = (c.equipped ? 1 : 0) + Math.ceil(c.others / perRow) + Math.ceil(c.finds / findCols);
-    return { rows, findCols, perRow, h: rows ? K.ROW * (rows - 1) + 8 : 0 };
+    const count = !tier && c.skills && c.skills.length ? 1 : 0, finds = c.finds + count;
+    const rows = (c.equipped ? 1 : 0) + Math.ceil(c.others / perRow) + Math.ceil(finds / findCols);
+    return { rows, findCols, perRow, finds, count, h: rows ? K.ROW * (rows - 1) + 8 : 0 };
 }
 
 // The largest number of caption rows (at most 3, at least 1 while a perishable food is held)
@@ -76,10 +110,13 @@ function pickK(perish, fits, force) {
 }
 
 // The day tier at clock multiple m, ruler pitch p (px per hour), tiredness inline or on its own
-// row. cw is the ruler's width: the clock line never passes it (critique r2, defect 1).
+// row. cw is the ruler's width: the clock line never passes it (critique r2, defect 1). Inline,
+// the tiredness unit is stacked (`Tired` over its gauge, 49 wide) TIRED_GAP after the clock
+// (critique r5, item 1).
 function dayBlock(m, p, inline) {
     const cw = 24 * p;
-    const ok = inline ? clockW(m) + K.CLOCK_GAP + K.TIRED_W <= cw : clockW(m) <= cw && K.TIRED_TXT + K.GAUGE <= cw;
+    const ok = inline ? clockW(m) + K.TIRED_GAP + K.GAUGE <= cw && clockH(m) >= 13
+        : clockW(m) <= cw && K.TIRED_TXT + K.GAUGE <= cw;
     return ok ? { m, p, inline, cw, w: cw + 2 * K.OVERHANG, h: clockH(m) + 22 + (inline ? 0 : 12) } : null;
 }
 
@@ -93,18 +130,22 @@ function* ladder() {
     }
 }
 
-// The day tier's parts, relative to the canvas: clock, tiredness text and gauge, ruler, labels.
-// The tiredness unit (`Tired`, 2 px, the 49-wide gauge: 82) is right-aligned to the ruler's end,
-// on the clock's last text row (inline) or on its own row: one gauge length at every size
-// (critique r3, fix 4).
+// The day tier's parts, relative to the canvas: clock, tiredness text and gauge, ruler, labels,
+// and the `Standby` word's slot (null when the clock line has no room for it).
+// Inline (critique r5, item 1): the stacked unit, `Tired` on its own text row, one empty row,
+// the 49x4 gauge, both left-aligned TIRED_GAP after the clock; its bottom row is the clock's.
+// `Standby` (r5, item 4) starts TIRED_GAP after the gauge, on the clock's last text row.
+// On its own row: `Tired`, 2 px, the gauge, right-aligned to the ruler's end (critique r3, fix 4).
 function dayParts(d, x, y) {
-    const ch = clockH(d.m), clock = box(x, y, clockW(d.m), ch);
-    const tiredY = d.inline ? y + ch - 8 : y + ch + 4;
-    const tiredX = x + d.cw - K.TIRED_W;
+    const ch = clockH(d.m), cw = clockW(d.m), clock = box(x, y, cw, ch);
+    const tiredX = d.inline ? x + cw + K.TIRED_GAP : x + d.cw - K.TIRED_W;
+    const tired = box(tiredX, d.inline ? y + ch - 13 : y + ch + 4, 31, 8);
+    const gauge = d.inline ? box(tiredX, y + ch - 4, K.GAUGE, 4) : box(tiredX + K.TIRED_TXT, tired.y + 2, K.GAUGE, 4);
     const rulerY = y + ch + 4 + (d.inline ? 0 : 12);
+    const sx = (d.inline ? gauge.x + gauge.w : x + cw) + K.TIRED_GAP, sw = runW('Standby', NARROW);
     return {
-        clock, tired: box(tiredX, tiredY, 31, 8),
-        gauge: box(tiredX + K.TIRED_TXT, tiredY + 2, K.GAUGE, 4),
+        clock, tired, gauge,
+        standby: sx + sw <= x + d.cw ? box(sx, y + ch - 8, sw, 8) : null,
         ruler: box(x, rulerY, 24 * d.p, 8), labels: box(x, rulerY + 10, 24 * d.p, 8),
         box: box(x - K.OVERHANG, y, d.w, d.h),
     };
@@ -120,30 +161,45 @@ function dayParts(d, x, y) {
 // share in whole rows rounded up (or G), the most any gap or the margin may be, plus 1 row (A16).
 function spread(free, nG, G, fixed = 0) {
     const n = nG + 1, rest = free - fixed * G, share = Math.floor(rest / n);
-    if (share >= G) return { g: share, f: G, margin: rest - nG * share, share: Math.ceil(rest / n) };
-    if (rest - nG * G >= K.MARGIN_MIN) return { g: G, f: G, margin: rest - nG * G, share: G };
+    if (share >= G) return { g: share, f: G, margin: rest - nG * share, share: Math.ceil(rest / n), flex: nG };
+    if (rest - nG * G >= K.MARGIN_MIN) return { g: G, f: G, margin: rest - nG * G, share: G, flex: nG };
     const g = clamp(Math.floor((free - K.MARGIN_MIN) / (nG + fixed)), 0, G);
-    return { g, f: g, margin: free - (nG + fixed) * g, share: g };
+    return { g, f: g, margin: free - (nG + fixed) * g, share: g, flex: nG };
 }
 function rowForm(d, W, H, hud, c, G, force) {
     const cw = Math.max(d.cw, K.WIN_W + G + K.QUIET_MIN);
     if (!force && (cw + 2 * K.OVERHANG + 2 * K.SIDE_MIN > W || (hud && 2 * K.SIDE + K.HUD_L + K.HUD_R + G > W))) return null;
     const qw = Math.max(K.QUIET_MIN, cw - K.WIN_W - K.QUIET_GAP);
-    const q = quietRows(c, 'row');
-    const lowerOf = k => Math.max(winH(k), q.rows ? K.QUIET_PAD + q.h : 0);
+    // The Fusion tier (critique r5, item 3): every learned name, full width under the lower block.
+    // Where it does not fit (below the target sizes), the names go behind the `Fusion >` row, as
+    // on the other forms: no capability leaves, and the floor does not rise for it.
     const top = K.TOP + (hud ? K.HUD_H + G : 0);
-    const k = pickK(c.perish, k => top + d.h + G + lowerOf(k) + K.MARGIN_MIN <= H, force);
-    if (k == null) return null;
-    const lower = lowerOf(k), nG = hud ? 2 : 1;
-    const free = H - (K.TOP + (hud ? K.HUD_H : 0) + d.h + lower);
-    const { g, margin, share } = spread(free, nG, G);
+    const tryTier = tierOn => {
+        const q = quietRows(c, 'row', tierOn);
+        const lowerOf = k => Math.max(winH(k), q.rows ? K.QUIET_PAD + q.h : 0);
+        const para = tierOn ? paragraph(c.skills, 0, cw).h : 0, tier = para ? G + para : 0;
+        const k = pickK(c.perish, k => top + d.h + G + lowerOf(k) + tier + K.MARGIN_MIN <= H, false);
+        return k == null ? null : { q, lowerOf, para, k };
+    };
+    let t = tryTier(true) || tryTier(false);
+    if (!t && force) {   // placed anyway (below the floor): the names behind the row
+        const q2 = quietRows(c, 'row');
+        t = { q: q2, para: 0, k: pickK(c.perish, () => false, true), lowerOf: k => Math.max(winH(k), q2.rows ? K.QUIET_PAD + q2.h : 0) };
+    }
+    if (!t) return null;
+    const { q, lowerOf, para, k } = t;
+    const lower = lowerOf(k), nG = (hud ? 1 : 0) + 1 + (para ? 1 : 0);
+    const free = H - (K.TOP + (hud ? K.HUD_H : 0) + d.h + lower + para);
+    const { g, margin, share, flex } = spread(free, nG, G);
     const x = Math.floor((W - cw) / 2);
     const dayY = hud ? K.TOP + K.HUD_H + g : K.TOP, lowY = dayY + d.h + g;
     return {
-        k, margin, share, col: { x, right: x + cw }, quietL: q,
+        k, margin, share, flex, col: { x, right: x + cw }, quietL: q,
         hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
         day: dayParts(d, x, dayY), window: box(x, lowY, K.WIN_W, winH(k)),
         quiet: box(x + cw - qw, lowY + K.QUIET_PAD, qw, q.h),
+        fusion: box(x, lowY + lower + g, cw, para), names: para ? 'tier' : 'count',
+        page: box(x, lowY, cw, H - margin - lowY),   // the Fusion page, when the names are behind the row
     };
 }
 
@@ -179,6 +235,8 @@ function stackForm(d, W, H, hud, c, G, force, pages) {
         y += winH(k) + (q.rows ? f : 0);
         out.quiet = box(x, y, cw, q.h);
     }
+    // The Fusion page (critique r5, item 3): from the window's top to the bottom margin.
+    out.page = box(x, out.window.y, cw, H - margin - out.window.y);
     return out;
 }
 
@@ -202,6 +260,7 @@ function stripForm(d, W, H, hud, c, G, force) {
         hudL: box(K.SIDE, K.TOP, K.HUD_L, K.HUD_H), hudR: box(W - K.SIDE - K.HUD_R, K.TOP, K.HUD_R, K.HUD_H),
         day: dayParts(d, dayX, K.TOP), window: box(dayX - K.OVERHANG + dw + g, K.TOP, K.WIN_W, winH(k)),
         quiet: box(dayX, K.TOP + d.h + qg, qw, q.h),
+        page: box(dayX, K.TOP + d.h + qg, qw, q.h),   // the Fusion page: the quiet tier's box
     };
 }
 
@@ -259,9 +318,11 @@ function frame(w, h, hud) {
 function plan(w, h, hud = true, c = FULL) {
     const f = frame(w, h, hud);
     const perish = Math.min(c.perish, K.CAP_MAX), k = perish > 0 ? Math.min(perish, f.kMax) : 0;
-    const q = quietRows({ finds: c.finds, equipped: !!c.equipped, others: c.others }, f.form);
-    return { ...f, k, window: { ...f.window, h: winH(k, f.form !== 'pages') },
+    const q = quietRows({ finds: c.finds, equipped: !!c.equipped, others: c.others, skills: c.skills }, f.form, f.names === 'tier');
+    const out = { ...f, k, window: { ...f.window, h: winH(k, f.form !== 'pages') },
         quietL: { ...f.quietL, ...q }, quiet: { ...f.quiet, h: q.h } };
+    if (f.names === 'tier') out.fusion = { ...f.fusion, h: paragraph(c.skills, 0, f.fusion.w).h };
+    return out;
 }
 
 // The quiet tier's grid (critique r3, fixes 2 and 3): the finds columns (one; two on the strip,
@@ -299,7 +360,8 @@ function place({ form, d, S, G }, w, h, hud, c, cut) {
 }
 
 
-return { K, ADV, NARROW, RIGHT, RIGHT_N, OWN_ADV, TIGHT, step, runW, clockW, clockH, box, clamp, REF, FULL, winH, plan };
+return { K, ADV, NARROW, RIGHT, RIGHT_N, OWN_ADV, TIGHT, step, runW, clockW, clockH, box, clamp, REF, FULL, winH, plan,
+    SKILLS, SKILL_NAME, paragraph };
 };
 if (typeof module !== 'undefined') module.exports = MUSASHI_LAYOUT;
 MUSASHI_LAYOUT;   // the completion value: what the companion's indirect eval returns

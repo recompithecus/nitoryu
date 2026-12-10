@@ -105,3 +105,51 @@ view; A12 and A21's take part read today's take. None of these is a variant resu
 2. A6 passes the dials by 4 %. The portrait is the largest single blob on `ideal-thor`
    (opinion: the eye may land on the portrait before `19:45`).
 3. The Thor keeps three equal black bands of 25 rows (departure 5).
+
+# Round 5 (the direction's spec, built by polish4)
+
+Spec: `docs/UI-CRITIQUE.md`, "Round 5 (spec)" (`cf48aeb`). One override from the parent: **no red
+hand**. The held skill is marked by the brighter ink only (on a touch panel the menu cursor looks
+tappable, and the HUD already names the held skill). A15 and A20 stay pending the direction.
+
+## What changed (native px, the frame at the three target sizes)
+
+| Item | Where | Result |
+|---|---|---|
+| Split first | `view/layout.js` (new) | The layout left `view/logic.js` in its own commit, no change in behaviour (1378 plans, drawings and ticks equal; two renders byte-equal). logic.js loads it with `require` (node) or `host.readJson` and an indirect eval (the companion's QuickJS loads one file) |
+| 1 Stacked `Tired` | `dayBlock`, `dayParts` | `Tired` over its 49×4 gauge, 11 empty columns after the clock, the unit's bottom row on the clock's: Thor `Tired` x 106 y 58, gauge y 67; 480 x 103; strip x 233. The 480 column's own tiredness row is gone (the day tier is 42 rows at every size) |
+| 2 Night | `drawDay`, `drawLive`, `T.night` | `#181838` in the well, Thor x 13–82 and 228–296 (480: 10–43, 117–149; strip: 140–197, 319–375); ticks inside `#404040`. `Night?` ends on the ruler's end (298, 151, 377); the 480 column's `18` gives way (also at 412×915 and 180×320, not target sizes) |
+| 3 Fusion names | `SKILLS`, `paragraph`, `drawFusion`, `drawQuiet` | Thor: the tier at y 221 (4 rows kept, 38), `Fusion:` and the held name pale, the others quiet. 480 and strip: `Fusion > n` as the last finds entry (480 the ninth row, strip column 2 row 3); its tap target 16 native rows at S 3, 24 at S 2 (48 screen px); the page: 480 from y 144 to the margin, 27 names in 9 rows; strip the quiet tier's box, 5 rows. It closes on a tap, after 10 s, or at once when a well or the quiet tier changes |
+| 4 Standby | `tick`, `drawDay` | After 1 s of standby the clock is `clock-quiet-3` and `Standby` shows (Thor x 166, strip x 293, on the clock's last text row); nothing else changes (A22: 0 px). Exit on the first field line |
+| 5 Change ring | `events`, `motion`, `drawLive`, `o.units` | 1 px `#f8f8f8` one pixel outside the unit for 2 frames: a finds row (icon to count), a found scroll's pair, the Lumina pair, a learned name (Thor) or the `Fusion >` row. Moved rows, the held skill, the first line and the first line after a feed gap do not ring; no ring with `MOTION = false` |
+| Frame | `spread` with a third flexible gap (row form) | Thor: gaps 9, 9, 9, margin 11; 480: kMax 1, margin 11; strip margin 11. All equal the spec's frame table (test-plan `FRAME`) |
+| Feed, mock | `FEED.md`, `mock/*`, `fake-feed.py --scene` | `fusion.learned` is ids, drawn in id order. Session: a count on its own (13 s), a skill in the middle (20 s), an equipped change (23 s), a held change (30.5 s), a standby under 1 s (35.5 s). Stress: `skills12` (12 names with B.O., 3-Way, D-kick, Rip-off held, 05:45), `sbnoclock`; `one` Shrink held, `full` all 27 (Antidote held), `nobag` Shrink unheld at 06:00, `tired70` at 18:00 |
+| Scope question 10 | `SCOPE-QUESTIONS.md` | answered: names (Simon, 2026-12-09) |
+
+## Checks added or changed
+
+A2 also on `standby-thor`. A9 counts the names where they stand in a tier and declares the
+exemption off it (the `Fusion >` count must show). A10 runs `tests/test-r5.js` too (the 27-name
+room and 3000 seeded subsets, the stacked rule, `Standby`'s slot, `Night?` and the labels, the tap
+target, the page, and tick tests for standby, rings and the page). A11 ≤ 35, `full-thor` reported.
+A12 adds the standby hold and exit; a ring's 2-cell burst is not an at-rest change. A17 reads runs
+between two ink runs only; the Fusion tier is a band. A18 adds the Fusion tier's left edge and
+the stacked unit on clock end + 12. A19 needs `Night?` for the night span and `Tired` for the
+gauge. A21 adds the unit's first column and row, the Fusion tier's first row, and the open page's
+first row on the page's top; ring frames are not read as tier edges. New: A22 (standby), A23
+(rings on the take), A24 (the night well, pixel for pixel).
+
+## Departures from the spec, with the reason
+
+| # | Spec | Built | Reason |
+|---|---|---|---|
+| 1 | The red hand marks the held skill | no hand; the held name in `ink.pale` only | The parent's override. So no hand sprite (A13 unchanged), nothing to blank in A18, no hand mark in A19; the 480 page's text column is x 8–151, not 18–151, and 27 names take 9 rows, not 10 |
+| 2 | (round 3 decision 3: the floor may not rise) | 200 high: 255 → 591; 260 high: 204 → 255; 160 high without the HUD: 244 → 342 | The `Fusion >` row needs 14 rows; the parent ruled to accept the rise (option A). FLOOR table and README updated; the no-HUD remedy still holds 200 high at 138 |
+| 3 | Thor: the names tier on the row form | where the tier does not fit (below the target sizes), the row form puts the names behind the `Fusion >` row | No capability leaves at any size; without it 240 high would also rise (255 → 300) |
+| 4 | The margin no longer than `share` + 1 | test-plan allows `share` + (flexible gaps − 1) off the target sizes | With three flexible gaps the remainder (to the bottom, by the parent's rule) can be 3 rows. At the three target sizes the margin is within `share` + 1 and A16 keeps that limit |
+| 5 | Stress: "Antidote on the first or last place of a line" at every size | 480 and strip: `full` (Antidote ends line 2 of the 480 page and line 1 of the strip page). Thor: unreachable | In id order Antidote is the 4th name: with every name before it, line 1 ends at x 230 of 288, and every name fits in the 58 left, so it can never start or end a Thor line |
+| 6 | Stress: "standby under 1 s", "page closes on an item event", rings at 480 and strip | no still; `tests/test-r5.js` tick tests; the take's `standby-short` filmstrip and A12 for the short standby | A still freezes one state, so it cannot show a moment under 1 s or a change; the take is 1240×1080 only |
+| 7 | Times 05:45, 06:00, 18:00 as cases | folded into `skills12`, `nobag`, `tired70` | Each still shows several cases (as before); no extra states |
+| 8 | A21: "the `Fusion >` row's place" | not measured on pixels | Its row follows the number of finds by design; test-plan checks its count on the finds column's end and the tap target |
+| 9 | `SCOPE-QUESTIONS` date 2026-12-10 (spec) | 2026-12-09 | The parent's brief gives Simon's answer that date |
+| 10 | — | `capture.py`: a case with feed arguments and no settle time read its settle as `[]` | A bug that the `standbylive` cases hit; fixed |

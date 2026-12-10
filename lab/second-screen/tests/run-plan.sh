@@ -6,3 +6,4 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 python3 tests/states.py > "$tmp/states.json"
 STATES="$tmp/states.json" timeout 120 node tests/test-plan.js
+STATES="$tmp/states.json" timeout 120 node tests/test-r5.js

@@ -1,8 +1,8 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -i python3 -p python3 python3Packages.pillow python3Packages.numpy nodejs ffmpeg
-"""The acceptance bar of UI-DIRECTION.md §13, as changed by UI-CRITIQUE.md rounds 2 and 3: A1-A14,
-A16-A19 and A21 run on aka against the renders; A15 and A20 are the direction's own review and
-show as "pending direction review", never "pass".
+"""The acceptance bar of UI-DIRECTION.md §13, as changed by UI-CRITIQUE.md rounds 2-5: A1-A14,
+A16-A19 and A21-A24 run on aka against the renders (A22-A24: tests/look_r5.py); A15 and A20 are
+the direction's own review and show as "pending direction review", never "pass".
 
 Usage (from zao): tools/aka.sh tests/check-look.py [A1 A2 ...]
 Reads out/stills/*.png (tests/capture.py stills) and out/take/take-1240x1080.mp4 (capture.py
@@ -49,6 +49,7 @@ def load(name, path):
 capture = load('capture', LAB / 'tests/capture.py')
 motion = load('look_motion', LAB / 'tests/look_motion.py')
 frame = load('look_frame', LAB / 'tests/look_frame.py')
+r5 = load('look_r5', LAB / 'tests/look_r5.py')
 STATES = json.loads(sp.run([sys.executable, str(LAB / 'tests/states.py')], capture_output=True, text=True, check=True).stdout)
 SESSION = json.loads(sp.run([sys.executable, str(LAB / 'tests/states.py'), '--session'], capture_output=True, text=True, check=True).stdout)
 SIZES = sorted({(c[0], c[1]) for c in capture.CASES.values()})
@@ -79,7 +80,14 @@ def plan_of(w, h):
 def state_of(still_name):
     """The feed state a still shows (tests/capture.py CASES), or None (black)."""
     kind = still_name.rsplit('-', 1)[0]
-    return {'error': 'ideal', 'waiting': None, 'blank': None}.get(kind, kind)
+    # standbylive: standby's live twin (A22); page27/page12: the Fusion page open on full/skills12
+    return {'error': 'ideal', 'waiting': None, 'blank': None, 'standbylive': 'standby',
+            'page27': 'full', 'page12': 'skills12'}.get(kind, kind)
+
+
+def is_page(still_name):
+    """A still with the Fusion page open (critique r5, item 3): not the state's resting drawing."""
+    return still_name.startswith('page')
 
 
 def vplan(still_name, w, h):
@@ -156,8 +164,11 @@ def a2():
         s = {hexc(c) for c in np.unique(a.reshape(-1, 3), axis=0)} - ok_set
         if s:
             others[name] = len(s)
-    ok = len(cols) <= 64 and not stray and not others
-    result('A2', ok, f'ideal-thor {len(cols)} colours, {len(stray)} undeclared'
+    sb = still('standby-thor')
+    sb_cols = {hexc(c) for c in np.unique(sb.reshape(-1, 3), axis=0)} if sb is not None else set()
+    ok = len(cols) <= 64 and not stray and not others and sb is not None and len(sb_cols) <= 64 and not (sb_cols - ok_set)
+    result('A2', ok, f'ideal-thor {len(cols)} colours, {len(stray)} undeclared; standby-thor {len(sb_cols)} colours, '
+           f'{len(sb_cols - ok_set)} undeclared'
            + (f'; undeclared in {others}' if others else '; every still within the declared palette'))
 
 
@@ -199,7 +210,7 @@ def window_rows(nat, win, titled=True):
 def a4():
     out, ok, n = [], True, 0
     for name, w, h, arr in renders():
-        if not any(name.startswith(k) for k in ('ideal', 'empty', 'one', 'full', 'tired70', 'noclock', 'nobag', 'newday')):
+        if is_page(name) or not any(name.startswith(k) for k in ('ideal', 'empty', 'one', 'full', 'tired70', 'noclock', 'nobag', 'newday', 'skills12')):
             continue
         p = vplan(name, w, h)
         _, nat = native(arr, p)
@@ -414,7 +425,7 @@ def a8():
 
 # ---- A9 nothing hidden while room is left ----------------------------------------------------
 def a9():
-    bad = []
+    bad, tier, tapped = [], 0, 0
     for key, v in INFO['views'].items():
         name = key.split('@')[0]
         st, m = STATES[name], v['model']
@@ -431,10 +442,23 @@ def a9():
             lost.append(f'scrolls {v["scrolls"]}/{len(found)}')
         if v['finds'] != finds:
             lost.append(f'finds {v["finds"]}/{finds}')
+        # The learned names (critique r5, item 3): all drawn where the names stand in a tier; off
+        # it, the declared exemption: the names are one tap away, behind the `Fusion >` row (its
+        # count must show).
+        skills = len(m['skills'])
+        names = sum(1 for r in v['runs'] if r['block'] == 'fusion') - (1 if skills else 0)
+        if v['plan'].get('names') == 'tier':
+            if names != skills:
+                lost.append(f'names {names}/{skills}')
+            tier += 1
+        elif skills:
+            if not any(r['s'] == 'Fusion' for r in v['runs']) or str(skills) not in v['strings']:
+                lost.append(f'Fusion > {skills} row missing')
+            tapped += 1
         if cuts or lost:
             bad.append(f'{key}: {cuts} {lost}')
-    result('A9', not bad, f'{len(INFO["views"])} state x size views: 0 cut or omitted while a row is free'
-           + ('' if not bad else '; ' + '; '.join(bad[:6])))
+    result('A9', not bad, f'{len(INFO["views"])} state x size views: 0 cut or omitted while a row is free; the names drawn '
+           f'in {tier} views, one tap away (declared exemption) in {tapped}' + ('' if not bad else '; ' + '; '.join(bad[:6])))
 
 
 # ---- A10 plan tests --------------------------------------------------------------------------
@@ -444,17 +468,21 @@ def a10():
         f.flush()
         r = sp.run(['node', str(LAB / 'tests/test-plan.js')], env={**os.environ, 'STATES': f.name},
                    capture_output=True, text=True, timeout=120)
+        r2 = sp.run(['node', str(LAB / 'tests/test-r5.js')], env={**os.environ, 'STATES': f.name},
+                    capture_output=True, text=True, timeout=120)
     last = [l for l in r.stdout.splitlines() if 'sizes' in l or 'pass' in l or 'failure' in l]
-    result('A10', r.returncode == 0, '; '.join(last[-2:]))
+    last2 = [l for l in r2.stdout.splitlines() if 'FAIL' in l or 'round 5' in l or 'give way' in l]
+    result('A10', r.returncode == 0 and r2.returncode == 0, '; '.join(last[-2:] + last2[-6:]))
 
 
 # ---- A11 text budget -------------------------------------------------------------------------
 def a11():
-    """Words at rest in ideal-thor: <= 28 (critique r2: the old 23, plus Lumina:, Water and Fire,
-    plus the second caption row's food and its time)."""
+    """Words at rest in ideal-thor: <= 35 (critique r5: round 2's 28, plus `Night?`, `Fusion:` and the
+    5 learned names). The count on full-thor is reported with no limit."""
     words = ' '.join(INFO['views']['ideal@1240x1080']['strings']).split()
+    full = ' '.join(INFO['views']['full@1240x1080']['strings']).split()
     listed = ', '.join(f'{i + 1} `{w}`' for i, w in enumerate(words))
-    result('A11', len(words) <= 28, f'{len(words)} words at rest (<= 28): {listed}')
+    result('A11', len(words) <= 35, f'{len(words)} words at rest (<= 35): {listed}; full-thor {len(full)} words (no limit)')
 
 
 # ---- A13 art ---------------------------------------------------------------------------------
@@ -588,12 +616,17 @@ def bands(p):
             out.append(('quiet tier', q['y'], q['y'] + q['h'] - 1, x0, x1, None))
     elif p['form'] == 'strip' and p['quietL']['rows']:
         out.append(('quiet tier', q['y'], q['y'] + q['h'] - 1, x0, x1, None))
+    if p.get('names') == 'tier' and p['fusion']['h']:
+        fz = p['fusion']
+        out.append(('fusion tier', fz['y'], fz['y'] + fz['h'] - 1, x0, x1, None))
     return out
 
 
 def a17():
     """Inside the content column, along each text row of the day tier and the bottom tier: the
-    longest run of empty columns <= 48 native on the Thor, scaled by the canvas width elsewhere."""
+    longest run of empty columns between two ink runs <= 48 native on the Thor, scaled by the
+    canvas width elsewhere. Critique r5: the run after a row's last ink (the left-aligned clock
+    line's ragged end, the `Standby` slot) is not between two ink runs."""
     out, ok = [], True
     for k, (w, h) in MAIN.items():
         for st in ('ideal', 'full'):
@@ -611,7 +644,9 @@ def a17():
                 cols = np.any(np.any(nat[y0:y1 + 1, x0:x1 + 1] != 0, axis=2), axis=0)
                 if ex:
                     cols[ex[0] - x0:ex[1] - x0 + 1] = True
-                longest = max((n for _, n in motion.runs(~cols)), default=0)
+                inked = np.nonzero(cols)[0]
+                inner = cols[inked[0]:inked[-1] + 1] if len(inked) else cols[:0]
+                longest = max((n for _, n in motion.runs(~inner)), default=0)
                 worst = max(worst, (longest, label))
             good = worst[0] <= limit
             ok &= good
@@ -624,7 +659,7 @@ def framed_stills():
     """Every still at a target size that shows a state (blank and waiting are black)."""
     sizes = {v: k for k, v in MAIN.items()}
     for name, w, h, arr in renders():
-        if (w, h) in sizes and state_of(name):
+        if (w, h) in sizes and state_of(name) and not is_page(name):
             yield name, sizes[(w, h)], w, h, arr
 
 
@@ -681,6 +716,9 @@ def a18():
                 tiers.append(('window', win['y'], win['y'] + win['h'] - 1, 0, p['W'] - 1, True, True, ()))
                 if rows:
                     tiers.append(('quiet tier', q['y'], q['y'] + q['h'] - 1, 0, p['W'] - 1, True, True, ()))
+            if p.get('names') == 'tier' and p['fusion']['h']:   # a ragged paragraph: its left edge only
+                fz = p['fusion']
+                tiers.append(('fusion tier', fz['y'], fz['y'] + fz['h'] - 1, 0, p['W'] - 1, True, False, ()))
         bad = []
         for label, y0, y1, cx0, cx1, cl, cr, more in tiers:
             region = nat[y0:y1 + 1, max(0, cx0):cx1 + 1]
@@ -690,6 +728,13 @@ def a18():
             lx, rx = int(xs.min()) + max(0, cx0), int(xs.max()) + max(0, cx0)
             if (cl and lx not in left_ok) or (cr and rx not in right_ok | set(more)):
                 bad.append(f'{label} {lx}..{rx}')
+        if p['inline'] and INFO['views'][f'{state_of(name)}@{w}x{h}']['model']['tired'] is not None:
+            c = d['clock']   # the stacked unit starts on the clock's end + 12 (critique r5, item 1)
+            band = nat[d['tired']['y']:c['y'] + c['h'], c['x'] + c['w']:x1 + 1]
+            xs = np.nonzero(np.any(np.any(band != 0, axis=2), axis=0))[0]
+            unit_x = int(xs.min()) + c['x'] + c['w'] if len(xs) else None
+            if unit_x != c['x'] + c['w'] - 1 + 12:
+                bad.append(f'stacked unit at {unit_x} (clock end + 12 = {c["x"] + c["w"] - 1 + 12})')
         day_end = None
         if 'hudR' in p:   # the Day row: its ink between the cluster's left edge and the portrait
             R = p['hudR']
@@ -734,6 +779,17 @@ def a21():
             out.append(f'{name} off: ' + ', '.join(f'{key} {g} (full {r})' for key, g, r in diff))
         elif absent:
             out.append(f'{name}: {", ".join(absent)} not measured (nothing drawn there, or under the now marker)')
+    for name, w, h, arr in renders():   # the Fusion page: its first row on the page's top (r5)
+        if not is_page(name):
+            continue
+        fp = plan_of(w, h)
+        _, nat = native(arr, fp)
+        pg = fp['page']
+        ys = np.nonzero(np.any(np.any(nat[pg['y'] - 4:pg['y'] + pg['h'], pg['x'] - 1:pg['x'] + pg['w'] + 1] != 0, axis=2), axis=1))[0]
+        top = int(ys.min()) + pg['y'] - 4 if len(ys) else None
+        n += 1
+        ok &= top == pg['y']
+        out.append(f'{name}: page first row {top} (page top {pg["y"]})')
     mp4 = OUT / 'take/take-1240x1080.mp4'
     if not mp4.exists():
         return result('A21', False, f'no take at {mp4}')
@@ -742,10 +798,21 @@ def a21():
     frames = measured = 0
     first = last = None
     keys, offs, seen = {}, [], {}
+    # A change ring (critique r5, item 5) is a 2-frame mark 1 px outside its unit, not a tier's
+    # edge: round each ring's frames the quiet tier's and the Fusion tier's first row are not read.
+    _, off = take()
+    ringed = set()
+    if off is not None:
+        for at, _, _ in r5.expected_rings(sys.modules[__name__]):
+            f0 = round((at - off) * 30)
+            ringed |= set(range(f0 - 2, f0 + 6))
     for i, f in enumerate(motion.frames(mp4, 1240, 1080)):
         frames += 1
         nat = f[fp['oy'] + S // 2:fp['oy'] + fp['H'] * S:S, fp['ox'] + S // 2:fp['ox'] + fp['W'] * S:S]
         got = frame.measure(nat, fp, video=True)
+        if i in ringed:
+            for key in ('quiet y', 'quiet x', 'fusion y'):
+                got.pop(key, None)
         if 'ruler y' not in got:
             continue   # black: the waiting state before the feed, or after the feed stops
         measured += 1
@@ -786,7 +853,8 @@ def a19():
             cy = mk['y'] + mk['h'] / 2
             named = [r['s'] for r in v['runs'] if r['block'] == mk['block'] and r['page'] == mk['page']
                      and r['y'] < cy + 7 and r['y'] + r['h'] > cy - 7]
-            if not named:
+            need = {'night span': 'Night?', 'tiredness gauge': 'Tired'}.get(mk['kind'])   # critique r5
+            if not named or (need and need not in named):
                 bad.append(f'{key}: {mk["kind"]} at {mk["x"]},{mk["y"]}')
     ideal = INFO['views']['ideal@1240x1080']
     pairs = []
@@ -813,16 +881,39 @@ def a20():
            'the renders are in out/stills/ (the stress set of §11 at 1240x1080, 480x1080 and 1320x260)')
 
 
+_TAKE = {}
+
+
+def take():
+    """The take point-sampled to the Thor's native canvas, and its feed offset (read once)."""
+    if 'v' not in _TAKE:
+        _TAKE['v'] = r5.take_frames(sys.modules[__name__])
+    return _TAKE['v']
+
+
 def a12():
+    """The motion rows (tests/look_motion.py); the ring's 2 cells are A23's, and a ring's burst is
+    not an at-rest change. Critique r5: the standby hold and exit (tests/look_r5.py)."""
+    mod = sys.modules[__name__]
     timeline = [(at, p) for at, p in INFO['session']]
-    result('A12', *motion.check(OUT / 'take/take-1240x1080.mp4', timeline, INFO['views']['newday@1240x1080']['plan']))
+    rings = sorted({at for at, _, _ in r5.expected_rings(mod)})
+    ok, detail = motion.check(OUT / 'take/take-1240x1080.mp4', timeline, INFO['views']['newday@1240x1080']['plan'], rings=rings)
+    frames, off = take()
+    ok2, d2 = r5.standby_timing(mod, frames, off)
+    result('A12', ok and ok2, detail + '; ' + d2)
+
+
+def a23():
+    frames, off = take()
+    r5.a23(sys.modules[__name__], frames, off)
 
 
 def main():
-    want = {a for a in sys.argv[1:] if a} or {f'A{i}' for i in range(1, 22)}   # aka.sh passes '' with no args
+    want = {a for a in sys.argv[1:] if a} or {f'A{i}' for i in range(1, 25)}   # aka.sh passes '' with no args
     checks = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'A6': a6, 'A7': a7, 'A8': a8, 'A9': a9,
               'A10': a10, 'A11': a11, 'A12': a12, 'A13': a13, 'A14': a14, 'A15': a15,
-              'A16': a16, 'A17': a17, 'A18': a18, 'A19': a19, 'A20': a20, 'A21': a21}
+              'A16': a16, 'A17': a17, 'A18': a18, 'A19': a19, 'A20': a20, 'A21': a21,
+              'A22': lambda: r5.a22(sys.modules[__name__]), 'A23': a23, 'A24': lambda: r5.a24(sys.modules[__name__])}
     for k, f in checks.items():
         if k in want:
             try:

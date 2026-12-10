@@ -1,5 +1,5 @@
 #!/usr/bin/env nix-shell
-#! nix-shell -i python3 -p python3 python3Packages.pillow xvfb xdotool imagemagick ffmpeg-full mesa libglvnd libx11 libxcb libxcursor libxi libxrandr libxkbcommon fontconfig
+#! nix-shell -i python3 -p python3 python3Packages.pillow xvfb xdotool nodejs imagemagick ffmpeg-full mesa libglvnd libx11 libxcb libxcursor libxi libxrandr libxkbcommon fontconfig
 """Render the mock-up with the real companion and the fake feed; run on aka (tools/aka.sh).
 
 Usage: tests/capture.py stills [case ...]   -> out/stills/<case>.png
@@ -12,6 +12,7 @@ A still freezes the feed at one second of a session, so every render is the same
 No pointer: Xvfb runs with -nocursor and the take's x11grab with -draw_mouse 0 (ffmpeg draws
 the server's cursor image itself otherwise).
 The mock-up holds no game data: the feed is invented and the art is script-drawn."""
+import json
 import os
 import re
 import shutil
@@ -32,13 +33,21 @@ SIZES = {'thor': (1240, 1080), 'beside': (480, 1080), 'strip': (1320, 260), 'pho
          'portrait': (1080, 1240), 'half': (620, 540), 'small': (400, 300), 'tiny': (180, 320), 'thin': (1320, 140)}
 MAIN = {'thor': (1240, 1080), 'beside': (480, 1080), 'strip': (1320, 260)}
 # The stress set (UI-DIRECTION.md section 11): mock/stress.json holds one state per second.
-STRESS_AT = {'empty': 1, 'one': 2, 'full': 3, 'tired70': 4, 'noclock': 5, 'nobag': 6, 'blank': 7}
+STRESS_AT = {'empty': 1, 'one': 2, 'full': 3, 'tired70': 4, 'noclock': 5, 'nobag': 6, 'blank': 7,
+             'skills12': 8, 'sbnoclock': 9}
 CASES = {f'ideal-{n}': (w, h, SESSION, 23.5) for n, (w, h) in SIZES.items()}
 for n, (w, h) in MAIN.items():
     CASES[f'standby-{n}'] = (w, h, SESSION, 26.5)
     CASES[f'error-{n}'] = (w, h, SESSION, 23.5, ['--stop-at', '3'], 7.0)   # the feed stops; 5 s later the clock is quiet
+    CASES[f'standbylive-{n}'] = (w, h, SESSION, 26.5, ['--scene', 'field'])  # standby's live twin (check A22)
     for k, at in STRESS_AT.items():
         CASES[f'{k}-{n}'] = (w, h, STRESS, at)
+# The Fusion page open (critique r5, item 3): a tap on the `Fusion >` row after the settle.
+for n in ('beside', 'strip'):
+    w, h = MAIN[n]
+    CASES[f'page27-{n}'] = (w, h, STRESS, STRESS_AT['full'])
+    CASES[f'page12-{n}'] = (w, h, STRESS, STRESS_AT['skills12'])
+CLICK = {f'page{k}-{n}': 'fusion' for k in (27, 12) for n in ('beside', 'strip')}
 CASES.update({
     'morning-thor': (1240, 1080, SESSION, 13.0),
     'newday-thor': (1240, 1080, SESSION, 29.0),
@@ -122,20 +131,43 @@ def stage(view, feed_args, tmp):
         raise RuntimeError('companion log:\n' + '\n'.join(bad))
 
 
+def hit_point(view, sess, s, w, h, hit_id):
+    """The screen point (window px) at the centre of a tap target, from view/logic.js."""
+    feed = load_feed()
+    state = feed.state_at(json.loads(Path(sess).read_text()), s)
+    js = (f"const L = require({json.dumps(str(view / 'logic.js'))}); const st = {json.dumps(state)};"
+          f"const r = L.inspect(st, {w}, {h}); const t = r.static.hits.find(x => x.id === {json.dumps(hit_id)});"
+          "const p = r.plan; console.log(JSON.stringify([p.ox + (t.x + t.w / 2) * p.S, p.oy + (t.y + t.h / 2) * p.S]));")
+    x, y = json.loads(sp.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+    return round(x), round(y)
+
+
+def load_feed():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('feed', LAB / 'mock/fake-feed.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def stills(names, view=LAB / 'view', out=OUT / 'stills'):
     out.mkdir(parents=True, exist_ok=True)
     groups = {}
     for n in names or CASES:
         w, h, sess, s, *more = CASES[n]
-        extra, settle = (more + [[], 0.0])[:2] if more else ([], 0.0)
-        groups.setdefault((sess, s, tuple(extra), settle), []).append((n, w, h))
-    for (sess, s, extra, settle), items in groups.items():
+        extra, settle = (more[0] if more else []), (more[1] if len(more) > 1 else 0.0)
+        groups.setdefault((sess, s, tuple(extra), settle, CLICK.get(n)), []).append((n, w, h))
+    for (sess, s, extra, settle, click), items in groups.items():
         with tempfile.TemporaryDirectory(prefix='musashi-cap-') as d, \
              stage(view, [str(sess), '--freeze', str(s), *extra], Path(d)) as (run, win, _):
             time.sleep(1.5)
             for i, (n, w, h) in enumerate(items):
                 run('xdotool', 'windowsize', '--sync', win, str(w), str(h))
                 time.sleep(1.0 + (settle if i == 0 else 0))   # settle (0.15 s) plus the longest move (0.47 s)
+                if click:   # a tap on the target's centre, from the logic's own hit list
+                    x, y = hit_point(view, sess, s, w, h, click)
+                    run('xdotool', 'mousemove', '--window', win, str(x), str(y), 'click', '1')
+                    time.sleep(0.6)
                 path = out / f'{n}.png'
                 run('import', '-window', win, str(path))
                 print(f'{path.name} {w}x{h}', flush=True)

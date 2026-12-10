@@ -1,5 +1,5 @@
 {
-  "_note": "A scripted fake session for the mock-up (docs/FEED.md). Every value is invented. Names follow the research brief (2026-12-09): food renamed by stage, Minkus apart from Action Figures. 'at' is seconds from the feed start; each step merges into the state; 'clock_rate' is game minutes per real second until the next step that sets it. A food's next_min counts down with the game clock from the step that sets the bag.",
+  "_note": "A scripted fake session for the mock-up (docs/FEED.md). Every value is invented. Names follow the research brief (2026-12-09): food renamed by stage, Minkus apart from Action Figures. 'at' is seconds from the feed start; each step merges into the state; 'clock_rate' is game minutes per real second until the next step that sets it. A food's next_min counts down with the game clock from the step that sets the bag. fusion.learned is skill ids (docs/FEED.md); round 5 adds four take events: a find count on its own (13 s), a skill in the middle of the list (20 s), a change of the held skill (30.5 s) and a standby under 1 s (35.5 s), plus an equipped-scroll change (23 s).",
   "loop": 48,
   "start": {
     "valid": false, "scene": "standby",
@@ -13,27 +13,33 @@
   "steps": [
     {"at": 1.0, "label": "field: Day 1 morning", "set": {"valid": true, "scene": "field", "clock_rate": 6}},
     {"at": 4.0, "label": "hit by an enemy", "set": {"hp": [125, 150]}},
-    {"at": 6.5, "label": "assimilate a first skill", "set": {"fusion": {"active": "mint", "learned": [{"id": "mint", "name": "Mint"}]}}},
+    {"at": 6.5, "label": "assimilate a first skill", "set": {"fusion": {"active": "mint", "learned": ["mint"]}}},
     {"at": 8.0, "label": "use it: BP drains", "set": {"bp": [110, 150]}},
     {"at": 10.0, "label": "find a Bincho field", "set": {"bincho": 1, "drans": 1150}},
-    {"at": 12.0, "label": "second skill, now held", "set": {"fusion": {"active": "shrink", "learned": [{"id": "mint", "name": "Mint"}, {"id": "shrink", "name": "Shrink"}]}}},
+    {"at": 12.0, "label": "three more skills, Shrink held", "set": {"fusion": {"active": "shrink", "learned": ["mint", "hop", "shrink", "steel"]}}},
+    {"at": 13.0, "label": "a find count changes on its own (a ring)", "set": {"bincho": 2}},
     {"at": 14.0, "label": "afternoon passes quickly", "set": {"clock_rate": 90, "sleep": 0.45}},
     {"at": 17.0, "label": "bread goes stale; milk bought", "set": {"bag": [
       {"id": "bread", "name": "Ol' Bread", "stage": 1, "next_min": 600, "stage_min": 720},
       {"id": "milk", "name": "Milk", "stage": 0, "next_min": 900, "stage_min": 1440}]}},
     {"at": 19.0, "label": "evening", "set": {"clock_rate": 40, "sleep": 0.62, "hp": [98, 150]}},
+    {"at": 20.0, "label": "a skill in the middle of the list (only it rings; later names shift)", "set": {"fusion": {"active": "shrink", "learned": ["mint", "stun", "hop", "shrink", "steel"]}}},
     {"at": 22.0, "label": "finds and scrolls", "set": {"bincho": 2, "minku": 1, "figures": 1,
       "scrolls": {"found": ["earth", "water", "fire"], "equipped": "earth"}}},
+    {"at": 23.0, "label": "the equipped scroll changes (a ring on the Lumina pair)", "set": {"scrolls": {"found": ["earth", "water", "fire"], "equipped": "water"}}},
     {"at": 24.0, "label": "tiredness passes 70 %", "set": {"sleep": 0.74}},
     {"at": 25.0, "label": "Musashi sleeps at the inn", "set": {"scene": "standby", "clock_rate": 0}},
     {"at": 28.0, "label": "Day 2 morning, rested", "set": {"scene": "field", "clock": {"day": 2, "dow": "Tue", "min": 420}, "clock_rate": 6,
       "sleep": 0.05, "hp": [150, 150], "bp": [150, 150], "drans": 1090, "bag": [
       {"id": "bread", "name": "Ol' Bread", "stage": 1, "next_min": 60, "stage_min": 720},
       {"id": "milk", "name": "Milk", "stage": 0, "next_min": 400, "stage_min": 1440}]}},
-    {"at": 31.0, "label": "third skill", "set": {"fusion": {"active": "sleepy", "learned": [{"id": "mint", "name": "Mint"}, {"id": "shrink", "name": "Shrink"}, {"id": "sleepy", "name": "Sleepy"}]}}},
+    {"at": 30.5, "label": "the held skill changes (no ring)", "set": {"fusion": {"active": "stun", "learned": ["mint", "stun", "hop", "shrink", "steel"]}}},
+    {"at": 31.0, "label": "a skill at the end of the list", "set": {"fusion": {"active": "stun", "learned": ["mint", "stun", "hop", "shrink", "steel", "sleepy"]}}},
     {"at": 34.0, "label": "bread rots, milk sours", "set": {"bag": [
       {"id": "bread", "name": "Rot Bread", "stage": 2, "next_min": null, "stage_min": null},
       {"id": "milk", "name": "Sour Milk", "stage": 1, "next_min": 200, "stage_min": 2880}]}},
+    {"at": 35.5, "label": "a standby under 1 s (no change)", "set": {"scene": "standby"}},
+    {"at": 36.0, "label": "back in the field", "set": {"scene": "field"}},
     {"at": 37.0, "label": "heavy hit: HP low", "set": {"hp": [30, 150], "bp": [60, 150]}},
     {"at": 40.0, "label": "second Bincho field, a cheese", "set": {"bincho": 3, "drans": 1240, "armor": 1, "bag": [
       {"id": "bread", "name": "Rot Bread", "stage": 2, "next_min": null, "stage_min": null},

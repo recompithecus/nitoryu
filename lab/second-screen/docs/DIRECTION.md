@@ -1,7 +1,7 @@
 # Motion spec and tokens
 
 Tokens: [UI-DIRECTION.md §4](UI-DIRECTION.md) as changed by
-[UI-CRITIQUE.md rounds 2 and 3](UI-CRITIQUE.md) (one native grid at one integer
+[UI-CRITIQUE.md rounds 2-5](UI-CRITIQUE.md) (one native grid at one integer
 scale S; colours sampled from the reference captures; the bitmap face and the art are drawn by
 `tools/make-font.py` and `tools/make-placeholders.py`). Every move below is computed in
 `view/logic.js` from the frame's present time (`env.present_t`, a 1/60 s grid), so a frame is
@@ -20,8 +20,17 @@ the same on every run; `MOTION = false` gives end states (reduced motion).
 | Tiers | — | never: the positions are constant over the take | — | — | — | — | — |
 | Window height | answers a game event | a perishable food comes or goes (caption rows, up to the frame's `k_max`) | the window's bottom edge, into black kept for it | old → new, 14 native px a row | 0 | cut | — |
 | Standby | scene | `scene` is not field | nothing; the values freeze | — | — | — | — |
+| Night span (round 5) | — | none: a constant | — | — | — | — | — |
+| Standby, enter (round 5) | state | `scene` has been standby for 1000 ms | clock ink; the `Standby` word (Thor, strip) | `ink.pale` → `ink.quiet`; absent → shown | 1000 ms after the first standby line | cut | — |
+| Standby, exit (round 5) | state | the first field line | the same | back | 0 | cut | — |
+| Quiet-tier change (round 5) | answers a game event | a finds count, a scroll, the equipped scroll, or a learned skill changes | a 1 px `#f8f8f8` ring one pixel outside the unit | absent → shown → absent | 0 | 2 frames (67 ms) | step |
+| Arrival above other rows or names (round 5) | answers a game event | a new category, scroll or name sorts before others | the later rows or names | old → new place | 0, the frame of the ring | cut | — |
+| Held skill (round 5) | answers a game event | `fusion.active` changes | the pale name (no hand: the parent's override) | old → new | 0 | cut | — |
+| Fusion page, open (round 5; 480, strip) | user | a tap on `Fusion >` | the lower region | items → names | 0 | cut | — |
+| Fusion page, close (round 5) | user or event | a tap; 10 s after it opened; a change in a well or the quiet tier | the lower region | names → items | 0 | cut | — |
 
-There is no idle loop. Timings come from the game's 30 fps (2 frames); the game's own HP drop
+Reduced motion (`MOTION = false`): no ring. The cuts and the 1 s standby hold stay (the hold
+stops flicker; it is not motion). There is no idle loop. Timings come from the game's 30 fps (2 frames); the game's own HP drop
 and any flash are still to be measured from `play.mp4` (UI-DIRECTION.md §14).
 
 Fix round 3 (critique r3, decision 1): every position comes from the window size alone. The frame

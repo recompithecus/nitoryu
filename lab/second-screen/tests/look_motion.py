@@ -97,7 +97,7 @@ class Probe:
         return lit, marker, wells, other, hit
 
 
-def check(mp4, timeline, newday, w=1240, h=1080):
+def check(mp4, timeline, newday, w=1240, h=1080, rings=()):
     if not mp4.exists():
         return False, f'no take at {mp4}'
     plans = {}
@@ -157,7 +157,9 @@ def check(mp4, timeline, newday, w=1240, h=1080):
     # At rest: changes outside the clock, ruler, gauge and caption times come in single cells
     # (cuts at feed events), never as a run (no tween, no idle loop).
     bursts = runs(n > 20 for n in other)
-    long = [(s, n) for s, n in bursts if n > 1 and not any(abs(s - ws) <= 3 for ws, _ in wf)]
+    ring_at = [round((t - off) * FPS) for t in rings]   # a change ring lasts 2 cells (A23 measures it)
+    long = [(s, n) for s, n in bursts if n > 1 and not any(abs(s - ws) <= 3 for ws, _ in wf)
+            and not any(abs(s - ra) <= 3 for ra in ring_at)]
     ok &= not long
     detail.append(f'{len(bursts)} cut changes outside the moving parts, {len(long)} longer than one cell'
                   + (f' {[(round(s / FPS, 2), n) for s, n in long]}' if long else ''))
