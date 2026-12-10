@@ -22,7 +22,8 @@ companion app; no reader exists yet, and no address in the game is known.
 ```
 companion/   the Rust/Slint companion, copied as is from korri-plugins-private
              lab/dread-second-screen (2bff07c, plugins/metroid-dread/lab/second-screen/companion)
-view/        logic.js (tick, plan(w, h, hud), the drawing lists) and main.slint (draws them at S)
+view/        logic.js (tick, the model, the drawing lists), layout.js (the measures and plan(w, h,
+             hud, c); logic.js loads it) and main.slint (draws the lists at S)
 view/art/    glyph sheets and placeholder sprites, drawn by tools/make-font.py and
              tools/make-placeholders.py (no game data)
 mock/        fake-feed.py and the scripted sessions (session.json, stress.json)
