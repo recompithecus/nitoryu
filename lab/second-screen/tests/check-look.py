@@ -1,8 +1,8 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -i python3 -p python3 python3Packages.pillow python3Packages.numpy nodejs ffmpeg
-"""The acceptance bar of UI-DIRECTION.md §13, as changed by UI-CRITIQUE.md "Round 2 (direction
-review)": A1-A14 and A16-A19 run on aka against the renders; A15 and A20 are the direction's own
-review and show as "pending direction review", never "pass".
+"""The acceptance bar of UI-DIRECTION.md §13, as changed by UI-CRITIQUE.md rounds 2 and 3: A1-A14,
+A16-A19 and A21 run on aka against the renders; A15 and A20 are the direction's own review and
+show as "pending direction review", never "pass".
 
 Usage (from zao): tools/aka.sh tests/check-look.py [A1 A2 ...]
 Reads out/stills/*.png (tests/capture.py stills) and out/take/take-1240x1080.mp4 (capture.py
@@ -36,6 +36,7 @@ def load(name, path):
 
 capture = load('capture', LAB / 'tests/capture.py')
 motion = load('look_motion', LAB / 'tests/look_motion.py')
+frame = load('look_frame', LAB / 'tests/look_frame.py')
 STATES = json.loads(sp.run([sys.executable, str(LAB / 'tests/states.py')], capture_output=True, text=True, check=True).stdout)
 SESSION = json.loads(sp.run([sys.executable, str(LAB / 'tests/states.py'), '--session'], capture_output=True, text=True, check=True).stdout)
 SIZES = sorted({(c[0], c[1]) for c in capture.CASES.values()})
@@ -58,7 +59,8 @@ def result(cid, ok, detail):
 
 
 def plan_of(w, h):
-    """The plan for the reference content: S, the canvas and the HUD (the same for every state)."""
+    """The frame at a size: the layout of the fullest content (critique r3, decision 1). S, the
+    canvas, the HUD and every position are the same in every state."""
     return INFO['plans'][f'{w}x{h}']
 
 
@@ -69,7 +71,7 @@ def state_of(still_name):
 
 
 def vplan(still_name, w, h):
-    """The plan of the still's own state: the tiers follow the content."""
+    """The plan of the still's own state: the frame, with its window and quiet tier heights."""
     st = state_of(still_name)
     return INFO['views'][f'{st}@{w}x{h}']['plan'] if st else plan_of(w, h)
 
@@ -518,12 +520,12 @@ def content_rows(nat):
 
 
 def a16():
-    """ideal and full at the three target sizes: empty rows <= 33 % of the canvas height; no empty
-    run longer than the clock's native height; the last content row within 12 of the bottom edge
-    (at most 12 empty rows under it)."""
+    """full (the frame; critique r3, decision 2) at the three target sizes: empty rows <= 33 % of
+    the canvas height; no empty run longer than the clock's native height; the last content row
+    within 12 of the bottom edge (at most 12 empty rows under it)."""
     out, ok = [], True
     for k, (w, h) in MAIN.items():
-        for st in ('ideal', 'full'):
+        for st in ('full',):
             name = f'{st}-{k}'
             arr = still(name)
             if arr is None:
@@ -547,14 +549,15 @@ def a16():
 # ---- A17 empty columns inside a tier (critique r2) --------------------------------------------
 def bands(p):
     """The text rows of the day tier and the lower tiers, as (name, y0, y1, x0, x1, exempt cols).
-    A row is a line of blocks side by side: the clock line (with an inline tiredness), the
-    tiredness row (own row), the ruler with its hour labels, and the bottom tier (the window and
-    the quiet tier; the gap between them is exempt)."""
+    A row is a line of blocks side by side: the clock line (with an inline tiredness), the ruler
+    with its hour labels, and the bottom tier (the window and the quiet tier; the gap between them
+    is exempt). Critique r3: a label-and-value row (word left, value right) is one unit, exempt
+    inside itself: the finds rows, and the tiredness row on its own row (`Tired` and its gauge,
+    right-aligned), which is therefore not a band. The quiet tier is one band, so a grid column
+    is not a gap."""
     d, x0, x1 = p['day'], p['col']['x'], p['col']['right'] - 1
-    c, t, r, lb = d['clock'], d['tired'], d['ruler'], d['labels']
+    c, r, lb = d['clock'], d['ruler'], d['labels']
     out = [('clock line', c['y'], c['y'] + c['h'] - 1, x0, x1, None)]
-    if not p['inline']:
-        out.append(('tiredness row', t['y'], t['y'] + 7, x0, x1, None))
     out.append(('ruler and labels', r['y'], lb['y'] + 7, x0, x1, None))
     win, q = p['window'], p['quiet']
     if p['form'] == 'row':
@@ -597,65 +600,130 @@ def a17():
     result('A17', ok, '; '.join(out))
 
 
-# ---- A18 shared column (critique r2) ----------------------------------------------------------
+# ---- A18 shared column (critique r2; every state since r3) ------------------------------------
+def framed_stills():
+    """Every still at a target size that shows a state (blank and waiting are black)."""
+    sizes = {v: k for k, v in MAIN.items()}
+    for name, w, h, arr in renders():
+        if (w, h) in sizes and state_of(name):
+            yield name, sizes[(w, h)], w, h, arr
+
+
 def a18():
     """The left and right edges of every tier's outer box, measured on the pixels (the clock at its
     first ink column, its outline included): left edges only {the dial, the column, the quiet
-    tier}; right edges only {the column's end, the portrait dial's end}. 0 px tolerance."""
-    out, ok = [], True
-    for k, (w, h) in MAIN.items():
-        for st in ('ideal', 'full'):
-            name = f'{st}-{k}'
-            arr = still(name)
-            if arr is None:
-                ok = False
-                out.append(f'{name} missing')
-                continue
-            p = vplan(name, w, h)
-            _, nat = native(arr, p)
-            d, x0, x1 = p['day'], p['col']['x'], p['col']['right'] - 1
-            dial_l, port_r = p['hudL']['x'], p['hudR']['x'] + p['hudR']['w'] - 1
-            left_ok, right_ok = {dial_l, x0, p['quiet']['x']}, {x1, port_r}
-            tiers = []   # (name, y0, y1, cx0, cx1, check left, check right)
-            day_y1 = d['labels']['y'] + 7
-            if p['form'] == 'strip':
-                # side by side: the day column holds the clock, ruler and quiet tier; the window
-                # and the HUD clusters are their own columns (their edges are their own boxes).
-                win = p['window']
-                left_ok |= {win['x']}
-                right_ok |= {win['x'] + win['w'] - 1}
-                tiers += [('HUD left', 0, p['H'] - 1, 0, p['hudL']['x'] + p['hudL']['w'] - 1, True, False),
-                          ('day column', 0, p['H'] - 1, x0 - 4, x1 + 4, True, True),
-                          ('window', 0, p['H'] - 1, win['x'], win['x'] + win['w'] - 1, True, True),
-                          ('HUD right', 0, p['H'] - 1, p['hudR']['x'], p['W'] - 1, False, True)]
+    tier}; right edges only {the column's end, the portrait dial's end}. 0 px tolerance. Every
+    state at the three target sizes (critique r3, decision 2). Two readings: the now marker is
+    left out (it travels along the ruler and overhangs it by its half width, 4 px, at 00:00 and
+    23:45: a pointer, not a tier's edge); in the row form with no quiet tier the bottom tier is the
+    window alone, measured on the window's own box."""
+    out, ok, n = [], True, 0
+    for name, k, w, h, arr in framed_stills():
+        n += 1
+        p = vplan(name, w, h)
+        _, nat = native(arr, p)
+        nat = nat.copy()
+        mk = INFO['views'][f'{state_of(name)}@{w}x{h}']['marker']
+        if mk:
+            nat[mk['y']:mk['y'] + mk['h'], max(0, mk['x']):mk['x'] + mk['w']] = 0
+        d, x0, x1 = p['day'], p['col']['x'], p['col']['right'] - 1
+        dial_l, port_r = p['hudL']['x'], p['hudR']['x'] + p['hudR']['w'] - 1
+        left_ok, right_ok = {dial_l, x0, p['quiet']['x']}, {x1, port_r}
+        tiers = []   # (name, y0, y1, cx0, cx1, check left, check right, extra right edges)
+        day_y1 = d['labels']['y'] + 7
+        win, q = p['window'], p['quiet']
+        if p['form'] == 'strip':
+            # side by side: the day column holds the clock, ruler and quiet tier; the window
+            # and the HUD clusters are their own columns (their edges are their own boxes).
+            left_ok |= {win['x']}
+            right_ok |= {win['x'] + win['w'] - 1}
+            tiers += [('HUD left', 0, p['H'] - 1, 0, p['hudL']['x'] + p['hudL']['w'] - 1, True, False, ()),
+                      ('day column', 0, p['H'] - 1, x0 - 4, x1 + 4, True, True, ()),
+                      ('window', 0, p['H'] - 1, win['x'], win['x'] + win['w'] - 1, True, True, ()),
+                      ('HUD right', 0, p['H'] - 1, p['hudR']['x'], p['W'] - 1, False, True, ())]
+        else:
+            if p['form'] == 'row':
+                tiers.append(('HUD band', p['hudL']['y'], p['hudL']['y'] + p['hudL']['h'] - 1, 0, p['W'] - 1, True, True, ()))
             else:
-                if p['form'] == 'row':
-                    tiers.append(('HUD band', p['hudL']['y'], p['hudL']['y'] + p['hudL']['h'] - 1, 0, p['W'] - 1, True, True))
-                else:
-                    tiers += [('HUD left', p['hudL']['y'], p['hudL']['y'] + 39, 0, p['W'] - 1, True, False),
-                              ('HUD right', p['hudR']['y'], p['hudR']['y'] + 39, 0, p['W'] - 1, False, True)]
-                tiers.append(('day tier', d['box']['y'], day_y1, 0, p['W'] - 1, True, True))
-                win, q = p['window'], p['quiet']
-                bottom = max(win['y'] + win['h'], q['y'] + q['h']) - 1
-                if p['form'] == 'row':
-                    tiers.append(('bottom tier', win['y'], bottom, 0, p['W'] - 1, True, True))
-                else:
-                    tiers.append(('window', win['y'], win['y'] + win['h'] - 1, 0, p['W'] - 1, True, True))
-                    if p['quietL']['rows']:
-                        tiers.append(('quiet tier', q['y'], q['y'] + q['h'] - 1, 0, p['W'] - 1, True, True))
-            bad = []
-            for label, y0, y1, cx0, cx1, cl, cr in tiers:
-                region = nat[y0:y1 + 1, max(0, cx0):cx1 + 1]
-                xs = np.nonzero(np.any(np.any(region != 0, axis=2), axis=0))[0]
-                if not len(xs):
-                    continue
-                lx, rx = int(xs.min()) + max(0, cx0), int(xs.max()) + max(0, cx0)
-                if (cl and lx not in left_ok) or (cr and rx not in right_ok):
-                    bad.append(f'{label} {lx}..{rx}')
-            ok &= not bad
+                tiers += [('HUD left', p['hudL']['y'], p['hudL']['y'] + 39, 0, p['W'] - 1, True, False, ()),
+                          ('HUD right', p['hudR']['y'], p['hudR']['y'] + 39, 0, p['W'] - 1, False, True, ())]
+            tiers.append(('day tier', d['box']['y'], day_y1, 0, p['W'] - 1, True, True, ()))
+            rows = p['quietL']['rows']
+            if p['form'] == 'row':
+                bottom = max(win['y'] + win['h'], q['y'] + q['h'] if rows else 0) - 1
+                tiers.append(('bottom tier', win['y'], bottom, 0, p['W'] - 1, True, True,
+                              () if rows else (win['x'] + win['w'] - 1,)))
+            else:
+                tiers.append(('window', win['y'], win['y'] + win['h'] - 1, 0, p['W'] - 1, True, True, ()))
+                if rows:
+                    tiers.append(('quiet tier', q['y'], q['y'] + q['h'] - 1, 0, p['W'] - 1, True, True, ()))
+        bad = []
+        for label, y0, y1, cx0, cx1, cl, cr, more in tiers:
+            region = nat[y0:y1 + 1, max(0, cx0):cx1 + 1]
+            xs = np.nonzero(np.any(np.any(region != 0, axis=2), axis=0))[0]
+            if not len(xs):
+                continue
+            lx, rx = int(xs.min()) + max(0, cx0), int(xs.max()) + max(0, cx0)
+            if (cl and lx not in left_ok) or (cr and rx not in right_ok | set(more)):
+                bad.append(f'{label} {lx}..{rx}')
+        ok &= not bad
+        if bad or name.startswith('full'):
             out.append(f'{name} left {sorted(left_ok)}, right {sorted(right_ok)}: '
                        + (f'{len(tiers)} tiers on them' if not bad else 'off: ' + ', '.join(bad)))
-    result('A18', ok, '; '.join(out))
+    result('A18', ok and n > 0, f'{n} stills (every state at the 3 target sizes){"" if ok else ", some off"}; ' + '; '.join(out))
+
+
+# ---- A21 the frame (critique r3) ---------------------------------------------------------------
+def a21():
+    """In every state at the three target sizes and in every frame of the take: the top y of the
+    clock, the ruler, the window and the quiet tier's first row, and the left x of every column
+    (and the HUD clusters' outer edges), measured on the pixels, equal `full`'s at the same size;
+    0 px (tests/look_frame.py)."""
+    out, ok, n = [], True, 0
+    ref = {}
+    for k, (w, h) in MAIN.items():
+        arr = still(f'full-{k}')
+        if arr is None:
+            return result('A21', False, f'no full-{k} still')
+        fp = plan_of(w, h)
+        _, nat = native(arr, fp)
+        ref[k] = frame.measure(nat, fp)
+        out.append(f'full-{k}: ' + ', '.join(f'{key} {v}' for key, v in ref[k].items()))
+    for name, k, w, h, arr in framed_stills():
+        fp, view = plan_of(w, h), INFO['views'][f'{state_of(name)}@{w}x{h}']
+        _, nat = native(arr, fp)
+        off = 0 if view['model']['min'] is not None else frame.clock_offset(ART, '--:--', fp['m'])
+        got = frame.measure(nat, fp, off)
+        diff, absent = frame.compare(got, ref[k])
+        n += 1
+        if diff:
+            ok = False
+            out.append(f'{name} off: ' + ', '.join(f'{key} {g} (full {r})' for key, g, r in diff))
+        elif absent:
+            out.append(f'{name}: {", ".join(absent)} absent (nothing drawn there)')
+    mp4 = OUT / 'take/take-1240x1080.mp4'
+    if not mp4.exists():
+        return result('A21', False, f'no take at {mp4}')
+    fp = plan_of(1240, 1080)
+    S = fp['S']
+    frames = measured = 0
+    keys, offs = {}, []
+    for i, f in enumerate(motion.frames(mp4, 1240, 1080)):
+        frames += 1
+        nat = f[fp['oy'] + S // 2:fp['oy'] + fp['H'] * S:S, fp['ox'] + S // 2:fp['ox'] + fp['W'] * S:S]
+        got = frame.measure(nat, fp, video=True)
+        if 'ruler y' not in got:
+            continue   # the waiting state before the feed: black
+        measured += 1
+        diff, _ = frame.compare(got, ref['thor'])
+        for key, g, r in diff:
+            keys[key] = keys.get(key, 0) + 1
+            if len(offs) < 4:
+                offs.append(f'{i / 30:.2f} s {key} {g} (full {r})')
+    ok &= measured > 0 and not keys
+    out.append(f'take: {measured} of {frames} frames measured (the rest black, before the feed), '
+               + ('every position equal to full-thor' if not keys else f'off: {keys} {offs}'))
+    result('A21', ok and n > 0, f'{n} stills and the take; ' + '; '.join(out))
 
 
 # ---- A19 a mark explains itself (critique r2) -------------------------------------------------
@@ -710,10 +778,10 @@ def a12():
 
 
 def main():
-    want = {a for a in sys.argv[1:] if a} or {f'A{i}' for i in range(1, 21)}   # aka.sh passes '' with no args
+    want = {a for a in sys.argv[1:] if a} or {f'A{i}' for i in range(1, 22)}   # aka.sh passes '' with no args
     checks = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'A6': a6, 'A7': a7, 'A8': a8, 'A9': a9,
               'A10': a10, 'A11': a11, 'A12': a12, 'A13': a13, 'A14': a14, 'A15': a15,
-              'A16': a16, 'A17': a17, 'A18': a18, 'A19': a19, 'A20': a20}
+              'A16': a16, 'A17': a17, 'A18': a18, 'A19': a19, 'A20': a20, 'A21': a21}
     for k, f in checks.items():
         if k in want:
             try:

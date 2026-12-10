@@ -40,9 +40,19 @@ for (const l of lines) {
 let floor = 0;
 const EMPTY_AND_ONE = [{ perish: 0, finds: 0, equipped: false, others: 0 }, { perish: 3, finds: 1, equipped: true, others: 0 },
     { perish: 12, finds: 5, equipped: false, others: 5 }];
+// The frame (critique r3, decision 1): every position comes from the size alone. These parts of
+// a plan must equal the frame's (plan(w, h, hud), the layout of the fullest content), 0 px.
+const framed = p => JSON.stringify({ S: p.S, W: p.W, H: p.H, ox: p.ox, oy: p.oy, form: p.form, m: p.m, pitch: p.pitch,
+    hudL: p.hudL, hudR: p.hudR, day: p.day, col: p.col, grid: p.grid, wells: p.wells, tabs: p.tabs, kMax: p.kMax,
+    window: [p.window.x, p.window.y, p.window.w], quiet: [p.quiet.x, p.quiet.y, p.quiet.w] });
 function checkPlan(w, h, hud, c, name = '') {
     const p = plan(w, h, hud, c);
     const tag = `${w}x${h}${hud ? '' : ' (no HUD)'}${name ? ' ' + name : ''}`;
+    if (c) {
+        const f = plan(w, h, hud);
+        check(framed(p) === framed(f), `${tag}: a position differs from the frame's`);
+        check(p.k <= f.kMax && p.window.h <= f.window.h && p.quiet.h <= f.quiet.h, `${tag}: the content outgrows the frame`);
+    }
     if (p.cut) { floor++; return p; }   // below the floor: nothing can fit at S = 1 (logic.js)
     check(Number.isInteger(p.S) && p.S >= 1, `${tag}: integer S`);
     check(p.W === Math.floor(w / p.S) && p.H === Math.floor(h / p.S), `${tag}: canvas is the window at S`);
@@ -70,12 +80,13 @@ function checkPlan(w, h, hud, c, name = '') {
         for (const t of p.tabs) check(t.hit.h * p.S >= K.HIT && inside(t.hit, p.W, p.H), `${tag}: tab ${t.id} hit area`);
         check(!overlap(p.tabs[0].hit, p.tabs[1].hit), `${tag}: tab hit areas overlap`);
     } else check(p.tabs.length === 0 && p.window && p.quiet, `${tag}: every block inline`);
-    // The vertical rule (critique r2, defect 1): the last tier ends `margin` (1..11) above the
-    // bottom edge, at 11 while the gaps can stay at 8 or more; every tier gap is 8 or more.
+    // The vertical rule (critique r2, defect 1), on the frame: the last tier ends `margin`
+    // (1..11) above the bottom edge, at 11 while the gaps can stay at 8 or more; every tier gap
+    // is 8 or more (in every state: the positions are the frame's, the blocks no taller).
     const lastBottom = Math.max(...(p.form === 'strip' ? [p.quiet.y + p.quiet.h] :
         [p.window.y + p.window.h, p.quietL.rows ? p.quiet.y + p.quiet.h : 0]));
     if (p.G !== 2) {
-        check(p.margin >= K.MARGIN_MIN && p.margin <= K.MARGIN && lastBottom === p.H - p.margin, `${tag}: last tier ends ${p.H - lastBottom} above the edge (margin ${p.margin})`);
+        if (!c) check(p.margin >= K.MARGIN_MIN && p.margin <= K.MARGIN && lastBottom === p.H - p.margin, `${tag}: last tier ends ${p.H - lastBottom} above the edge (margin ${p.margin})`);
         const q = p.quietL.rows ? p.quiet : null;
         const tiers = ({ row: [p.hudL, p.day.box, p.window], stack: [p.hudR, p.day.box, p.window, q],
             pages: [p.hudR, p.day.box, p.tabs[0]], strip: [p.day.box, q] })[p.form].filter(Boolean);
@@ -101,6 +112,17 @@ function checkDrawing(w, h, name, state) {
         let bad = 0;
         for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) if (overlap(cells[i], cells[j])) bad++;
         check(bad === 0, `${w}x${h} ${name}: ${bad} glyph cells overlap`);
+        // The quiet tier's grid (critique r3, fixes 2 and 3): every glyph-icon and `Lumina:` start
+        // on a scroll or finds column; every count ends on a finds column's end; the rows fill
+        // down from the frame's first row in 14 px steps.
+        const g = p.grid, starts = new Set([...g.scrolls, ...g.finds]), ends = new Set(g.finds.map(x => x + g.fw));
+        for (const mk of o.marks.filter(x => x.block === 'quiet')) {
+            check(starts.has(mk.x) && (mk.y - p.quiet.y) % K.ROW === 0, `${w}x${h} ${name}: ${mk.kind} at ${mk.x},${mk.y} off the grid`);
+        }
+        for (const r of o.runs.filter(x => x.block === 'quiet')) {
+            if (r.s === 'Lumina:') check(r.x === g.scrolls[0], `${w}x${h} ${name}: Lumina: at x ${r.x}`);
+            if (/^\d+$/.test(r.s)) check(ends.has(r.x + r.w), `${w}x${h} ${name}: count ${r.s} ends at ${r.x + r.w}`);
+        }
         if (p.form !== 'pages') break;
     }
 }
@@ -128,11 +150,37 @@ const font = JSON.parse(fs.readFileSync(path.join(__dirname, '../view/art/font.j
 for (const [ch, r] of Object.entries(font.caps_right)) check(RIGHT(ch) === r, `font: ${ch} ends at ${r}, logic says ${RIGHT(ch)}`);
 check(RIGHT('a') === 6 && RIGHT('9') === 6, 'font: lower case and digits end at column 6');
 for (const [ch, l] of Object.entries(font.clock_lead)) if (ch !== ':') check((CLOCK_LEAD[ch] ?? 0) === l, `clock: ${ch} lead ${l}`);
-// The targets of the round-2 review (UI-CRITIQUE.md): the Thor at 6x, the ideal tiers in place.
+// The targets of the round-3 review (UI-CRITIQUE.md, decision 1 and fixes 2-4), native px: the
+// frame at the three target sizes (the ruler's own frame row; the review's 139 and 31 are the now
+// marker's top row, one above it), the scroll and finds columns, the 480 tiredness unit.
+const FRAME = { '1240x1080': { clock: 65, ruler: 107, window: 149, quiet: 153, kMax: 3, scrolls: [161, 233], finds: [161], fw: 138 },
+    '480x1080': { clock: 92, ruler: 140, window: 166, quiet: 251, kMax: 1, scrolls: [8, 83], finds: [8], fw: 144 },
+    '1320x260': { clock: 2, ruler: 32, window: 2, quiet: 58, kMax: 3, scrolls: [138, 190, 274, 326], finds: [138, 274], fw: 104 } };
+for (const [size, e] of Object.entries(FRAME)) {
+    const [w, h] = size.split('x').map(Number), f = plan(w, h);
+    const got = { clock: f.day.clock.y, ruler: f.day.ruler.y, window: f.window.y, quiet: f.quiet.y, kMax: f.kMax, ...f.grid };
+    const bad = Object.keys(e).filter(k => JSON.stringify(got[k]) !== JSON.stringify(e[k]));
+    check(!bad.length, `${size} frame: ${bad.map(k => `${k} ${JSON.stringify(got[k])}`).join(', ')}`);
+}
 const thor = plan(1240, 1080, true, content(model(states.ideal)));
-check(thor.m === 6 && thor.day.clock.y === 75 && thor.day.ruler.y === 117 && thor.window.y === 168 && thor.window.h === 91
-      && thor.quiet.x === 161 && thor.day.clock.x === 11 && thor.day.ruler.x + thor.day.ruler.w === 299,
-      `Thor ideal: m ${thor.m}, clock y ${thor.day.clock.y}, ruler y ${thor.day.ruler.y}, window ${JSON.stringify(thor.window)}`);
+check(thor.m === 6 && thor.window.h === 91 && thor.day.clock.x === 11 && thor.day.ruler.x + thor.day.ruler.w === 299,
+      `Thor ideal: m ${thor.m}, window ${JSON.stringify(thor.window)}`);
+const beside = plan(480, 1080);
+check(!beside.inline && beside.day.tired.x === 70 && beside.day.gauge.x + beside.day.gauge.w === 152 && beside.day.gauge.w === K.GAUGE,
+      `480 tiredness: Tired at ${beside.day.tired.x}, gauge ${JSON.stringify(beside.day.gauge)}`);
+// The floor (critique r3, decision 3): for each height, the least width that fits a layout (below
+// it the pages rung is cut by the window). A change that moves the floor up fails here; the remedy
+// for a window below it is HUD = false in view/logic.js (it frees the HUD band's rows).
+const FLOOR = { true: { 120: 591, 140: 591, 160: 591, 180: 591, 200: 255, 240: 255, 260: 204, 300: 138, 1080: 138 },
+    false: { 120: 342, 140: 342, 160: 244, 180: 138, 200: 138, 240: 138, 260: 138, 300: 138, 1080: 138 } };
+const leastWidth = (h, hud) => { for (let w = 40; w <= 2000; w++) if (!plan(w, h, hud).cut) return w; return null; };
+const floorRows = [];
+for (const hud of [true, false]) for (const [h, most] of Object.entries(FLOOR[hud])) {
+    const least = leastWidth(Number(h), hud);
+    check(least != null && least <= most, `floor: ${h} high${hud ? '' : ' (no HUD)'} needs ${least} wide (was ${most})`);
+    floorRows.push(`${h}${hud ? '' : 'n'}:${least}`);
+}
+console.log(`floor, height:least width (n: no HUD): ${floorRows.join(' ')}`);
 console.log(`${sizes.size} sizes (${switches} switches, each at -1/0/+1 px; ${floor} plans below the floor), drawings of ${Object.keys(states).length} states`);
 console.log(fail ? `${fail} failure(s)` : 'all sizes pass');
 process.exit(fail ? 1 : 0);

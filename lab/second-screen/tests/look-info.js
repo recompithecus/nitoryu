@@ -1,10 +1,11 @@
 // What tests/check-look.py needs from view/logic.js, as JSON on stdout.
 // Input on stdin: {"sizes": [[w, h], ...], "states": {name: state}, "session": [[seconds, state], ...]}.
-// Output: {"plans": {"WxH": plan for the reference content}, "palette": [...],
-//          "views": {"name@WxH": {strings, model, plan, items, scrolls, finds, glyphs, runs, marks}},
+// Output: {"plans": {"WxH": the frame (the layout of the fullest content)}, "palette": [...],
+//          "views": {"name@WxH": {strings, model, plan, items, scrolls, finds, glyphs, runs, marks, marker}},
 //          "session": [[seconds, plan at 1240x1080], ...]}.
-// The layout follows the content (UI-CRITIQUE.md round 2, defect 1), so each view carries its plan.
-const { plan, inspect, palette, model, content } = require('../view/logic.js');
+// Every position comes from the size (UI-CRITIQUE.md round 3, decision 1); a view's plan differs
+// from the frame only in the window's and the quiet tier's heights. marker: the now marker's box.
+const { plan, inspect, palette, model, content, markerX } = require('../view/logic.js');
 
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const out = { plans: {}, palette: palette(), views: {}, session: [] };
@@ -28,6 +29,8 @@ for (const [w, h] of input.sizes) {
                 scrolls: sprites.filter(s => s.includes('art/scroll-')).length,
                 finds: sprites.filter(s => s.includes('art/find-')).length,
                 glyphs, runs: [...runs], marks: [...marks],
+                marker: r.model.min == null ? null : { x: r.plan.day.ruler.x + markerX(r.plan, r.model.min) - 4,
+                    y: r.plan.day.ruler.y - 1, w: 9, h: 9 },
             };
         }
     }
