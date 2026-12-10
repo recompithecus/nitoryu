@@ -702,14 +702,14 @@ def a21():
             ok = False
             out.append(f'{name} off: ' + ', '.join(f'{key} {g} (full {r})' for key, g, r in diff))
         elif absent:
-            out.append(f'{name}: {", ".join(absent)} absent (nothing drawn there)')
+            out.append(f'{name}: {", ".join(absent)} not measured (nothing drawn there, or under the now marker)')
     mp4 = OUT / 'take/take-1240x1080.mp4'
     if not mp4.exists():
         return result('A21', False, f'no take at {mp4}')
     fp = plan_of(1240, 1080)
     S = fp['S']
     frames = measured = 0
-    keys, offs = {}, []
+    keys, offs, seen = {}, [], {}
     for i, f in enumerate(motion.frames(mp4, 1240, 1080)):
         frames += 1
         nat = f[fp['oy'] + S // 2:fp['oy'] + fp['H'] * S:S, fp['ox'] + S // 2:fp['ox'] + fp['W'] * S:S]
@@ -717,6 +717,8 @@ def a21():
         if 'ruler y' not in got:
             continue   # the waiting state before the feed: black
         measured += 1
+        for key in got:
+            seen[key] = seen.get(key, 0) + 1
         diff, _ = frame.compare(got, ref['thor'])
         for key, g, r in diff:
             keys[key] = keys.get(key, 0) + 1
@@ -724,7 +726,8 @@ def a21():
                 offs.append(f'{i / 30:.2f} s {key} {g} (full {r})')
     ok &= measured > 0 and not keys
     out.append(f'take: {measured} of {frames} frames measured (the rest black, before the feed), '
-               + ('every position equal to full-thor' if not keys else f'off: {keys} {offs}'))
+               + ('every position equal to full-thor' if not keys else f'off: {keys} {offs}')
+               + ' (frames measured per position: ' + ', '.join(f'{k} {n}' for k, n in seen.items()) + ')')
     result('A21', ok and n > 0, f'{n} stills and the take; ' + '; '.join(out))
 
 
