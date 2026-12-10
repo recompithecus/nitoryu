@@ -91,7 +91,10 @@ class Probe:
         marker = None if len(xs) < S * S else round(((xs.mean() + rx0 - 5 * S) - self.p['ox']) / S - self.p['day']['ruler']['x'])
         wells = sum(1 for y, x in self.well_rows if f[y, x + S:x + 17 * S].min() > 200)
         other = 0 if prev is None else int(((np.abs(f.astype(int) - prev).max(axis=2) > 64) & ~self.allowed).sum())
-        return lit, marker, wells, other
+        # Is this plan's layout on screen? The ruler's outer frame row (gold.1) along its length.
+        frame = f[ry0 + S // 2, rx0 + 4 * S:rx1 - 4 * S].astype(int)
+        hit = float((np.abs(frame - (0x40, 0x30, 0x08)).sum(axis=1) < 48).mean())
+        return lit, marker, wells, other, hit
 
 
 def check(mp4, timeline, newday, w=1240, h=1080):
@@ -115,8 +118,16 @@ def check(mp4, timeline, newday, w=1240, h=1080):
         return False, f'expected one tick flash, found {len(flashes)} {flashes}'
     at, cells = flashes[0]
     off = NEWDAY_AT - at / FPS
-    pick = [series[key(plan_at(timeline, i / FPS + off))][i] for i in range(len(nd))]
-    lit, marker, wells, other = (list(x) for x in zip(*pick))
+
+    def pick(i):
+        # The plan of the frame's feed moment. Round a layout change the render can land a frame
+        # either side of the feed's step, and x11grab can catch a frame half drawn, so the ruler
+        # measures come from the plan whose ruler is on screen, and a well flash counts in
+        # either layout.
+        near = [series[k][i] for k in {key(plan_at(timeline, i / FPS + off + d)) for d in (-0.1, 0, 0.1)}]
+        best = max(near, key=lambda m: m[4])
+        return best[0], best[1], max(m[2] for m in near), best[3], best[4]
+    lit, marker, wells, other, _ = (list(x) for x in zip(*(pick(i) for i in range(len(nd)))))
     detail, ok = [], True
     ok &= abs(cells - 2) <= 1   # within one cell: the capture's 30 fps grid against 60 Hz frames (motion-mockup §4)
     detail.append(f'new day at {at / FPS:.2f} s: ticks lit {cells} cells')

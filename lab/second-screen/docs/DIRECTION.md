@@ -32,19 +32,19 @@ in the same frame as the well flash. The clock's size never changes with the con
 
 `tests/capture.py take` (30 fps, 1240×1080, no pointer), filmstrips from `tests/strips.py` (one
 cell = one frame = 33 ms; the marker row at 10 fps), checked by `tests/check-look.py A12`. The
-take starts 1.53 s after the feed; the times below are take seconds.
+take starts 1.50 s after the feed; the times below are take seconds.
 
 | Row | Spec, in 30 fps cells | Measured cells | Filmstrip | Verdict |
 |---|---|---|---|---|
 | New day: `Day:` line and clock | cut | 1 cell (`20:45` → `07:00`, `Day: 1 Mon` → `2 Tue`) | `strip-newday` | pass |
-| New day: ruler ticks lit | 2 | 2 (at 26.47 s) | `strip-newday` | pass |
-| New day: marker 0 h → now | starts after the flash, 12 cells | 0 → 84 px in 12 cells, from cell 2 | `strip-newday` | pass |
+| New day: ruler ticks lit | 2 | 2 (at 26.50 s) | `strip-newday` | pass |
+| New day: marker 0 h → now | starts after the flash, 12 cells | 0 → 84 px in 13 cells, from cell 2 (the previous take: 12) | `strip-newday` | pass |
 | New day: tiredness fill | 12 cells, with the marker | red 0.74 → 0.05 over the same 12 cells; the fill turns pale when it passes under 70 % | `strip-newday` | pass |
-| Item well flash | 2 | 3, 2, 2 (15.47 s: a rename and a new item, with the window's second caption row; 32.50 s: two renames, the window back to one row; 38.50 s: a new item) | `strip-well` | pass within one cell: the capture's 30 fps grid samples the companion's 60 Hz frames at a random phase, and the first event also moves the tiers, so its frame renders late under Xvfb's software GL (A12 allows one cell, as motion-mockup §4 does) |
+| Item well flash | 2 | 2, 2, 3 (15.57 s: a rename and a new item, with the window's second caption row; 32.47 s: two renames, the window back to one row; 38.50 s: a new item, the quiet tier outgrows the window) | `strip-well` | pass within one cell: the capture's 30 fps grid samples the companion's 60 Hz frames at a random phase, and an event that also moves the tiers renders late under Xvfb's software GL (A12 allows one cell, as motion-mockup §4 does) |
 | HP/BP bars | cut | 1 cell (150 → 30, 150 → 60; BP's empty part in `well`) | `strip-hp` | pass |
 | Tiredness at 70 % | cut | 1 cell (pale → red) | `strip-tired70` | pass |
-| Clock and marker step | +15 min, +3 px, cut | 57 steps at rest, every one a whole 15-minute jump (3 px), single cells | `strip-marker` | pass |
-| Tiers | cut | 1 cell at each of the three layout events (the window's caption rows 1 → 2 at 15.47 s: the clock moves up 7 native px; 2 → 1 at 32.50 s: down 7; the quiet tier outgrows the window at 38.50 s: up 3). The other content events (finds and scrolls at 8.5 s and 20.5 s) leave the tiers in place | `strip-well` | pass (counted in "at rest" below) |
+| Clock and marker step | +15 min, +3 px, cut | 56 steps at rest, every one a whole 15-minute jump (3 px), single cells | `strip-marker` | pass |
+| Tiers | cut | 1 cell at each of the three layout events (the window's caption rows 1 → 2 at 15.57 s: the clock moves up 7 native px; 2 → 1 at 32.47 s: down 7; the quiet tier outgrows the window at 38.50 s: up 3). The other content events (finds and scrolls at 8.5 s and 20.5 s) leave the tiers in place | `strip-well` | pass (counted in "at rest" below) |
 | Standby | frozen | no change after the entry frame | `strip-standby` | pass |
 | At rest | no cell-to-cell change apart from the clock, marker and caption times | 17 cut changes outside them, none longer than one cell (each at a feed event) | (A12) | pass |
 | Reduced motion | end states at 0 ms | no tick flash, the marker in one step, no well flash | `strip-reduced-newday`, `reduced-1240x1080.mp4` | pass |
