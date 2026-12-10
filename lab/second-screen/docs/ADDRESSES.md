@@ -25,6 +25,8 @@ were not reached in the time box (see EVIDENCE.md, "How far the run got").
 - "Play" below is this stage's own scripted play from the `forest-start` test save. "Demo" is the
   title's attract mode (gameMode 16): the game engine replays a later save, so its values are real
   game state, but no player is in control.
+- Every field below that needs a later area can only be verified from Simon's own play, in the
+  Device stage: his device save state is in the tutorial forest too (he is early in the game).
 - Levels: **verified** = moved as expected across a known event; **partial** = reads the value the
   HUD shows, or changes between states, but never moved inside one state; **not verified** = no
   event reached; **not found** = no address.
@@ -46,18 +48,18 @@ were not reached in the time box (see EVIDENCE.md, "How far the run got").
 | `clock.dow` | `0x80078EBA` | u8 | weekday, 0 = Mon | 0 in every state; HUD "1 Mon" | partial |
 | `clock.min` | `0x80078E92` | u16 | minutes since midnight (lead) | 510 (= 8:30) in play and three demos, 0 in demo 1; the hour byte below agrees (510 // 60 = 8). AP-World writes 540 here as "clock to 9am". Never moved: the clock is stopped in the forest and the demos | partial |
 | (clock) hour | `0x80078EB1` | u8 | hour 0–23 | 8 with min 510, 0 with min 0 | partial |
-| (clock) fraction? | `0x80078E90` | u16 | unknown | 0 in play; 1320 during demo 1 only; static | not verified |
-| `sleep` (tiredness) | `0x80078EA4` | u16 | tiredness, raw (lead) | 0 in every state; `0x80078EA6` reads 160 everywhere. Raw range and the HUD mapping: unknown | not verified |
-| `fusion.active` | `0x80078EC1` | u8 | held Fusion skill id (AP-World lead) | 0 everywhere. The tutorial assimilation was tried 30+ times: R1 fills `0x80078EBF` 0 → 0x80 (the "speed gauge"), Square throws Fusion (`0x80126B9C` 0 → 0x24 → 0x04 → 0, `0x80126CDC` 0x24), but the throw never hit the tutorial enemy | not verified |
-| `fusion.learned` | — | — | — | no read tried has a list; nothing learned in reach | not found |
-| `bag` (12 slots) | `0x800BA1E7` | 12 × u8 | item id per slot (lead) | all 0 in play and demos | not verified |
-| food spoil timers | — | — | — | no food in reach | not found |
+| (clock) fraction? | `0x80078E90` | u16 | unknown | 0 in play; 1320 during demo 1 only; static | not verified: not reachable from the forest saves in this run (mine or Simon's) |
+| `sleep` (tiredness) | `0x80078EA4` | u16 | tiredness, raw (lead) | 0 in every state; `0x80078EA6` reads 160 everywhere. Raw range and the HUD mapping: unknown | not verified: not reachable from the forest saves in this run (mine or Simon's) |
+| `fusion.active` | `0x80078EC1` | u8 | held Fusion skill id (AP-World lead) | 0 everywhere. The tutorial assimilation was tried 30+ times: R1 fills `0x80078EBF` 0 → 0x80 (the "speed gauge"), Square throws Fusion (`0x80126B9C` 0 → 0x24 → 0x04 → 0, `0x80126CDC` 0x24), but the throw never hit the tutorial enemy | not verified: not reachable from the forest saves in this run (mine or Simon's) |
+| `fusion.learned` | — | — | — | no read tried has a list; nothing learned in reach | not found: not reachable from the forest saves in this run |
+| `bag` (12 slots) | `0x800BA1E7` | 12 × u8 | item id per slot (lead) | all 0 in play and demos | not verified: not reachable from the forest saves in this run (mine or Simon's) |
+| food spoil timers | — | — | — | no food in reach | not found: not reachable from the forest saves in this run |
 | `scrolls.found` | `0x800AE64A` | 3 B | scroll and L-armor bits (lead) | play 00 00 00; demos 00 40 00 | partial (changes between saves only) |
 | `scrolls.equipped` | `0x80078EC0` | u8 | equipped scroll (AP-World lead) | play 0; demos 1 | partial |
-| `bincho` | `0x800AE671` | 9 B (35 bits) | rescued Bincho bits (lead) | 0 everywhere | not verified |
-| `minku` | `0x800AE650` | 2 B (13 bits) | Minku bits (lead) | 0 everywhere | not verified |
-| `figures` | `0x800BA21B` | 43 × u8 | toy bytes (lead) | not seen to change | not verified |
-| `armor` | `0x800AE64B`–`0x800AE64C` | bits | L-armor (lead, shares bytes with the scrolls) | see `scrolls.found` | not verified |
+| `bincho` | `0x800AE671` | 9 B (35 bits) | rescued Bincho bits (lead) | 0 everywhere | not verified: not reachable from the forest saves in this run (mine or Simon's) |
+| `minku` | `0x800AE650` | 2 B (13 bits) | Minku bits (lead) | 0 everywhere | not verified: not reachable from the forest saves in this run (mine or Simon's) |
+| `figures` | `0x800BA21B` | 43 × u8 | toy bytes (lead) | not seen to change | not verified: not reachable from the forest saves in this run (mine or Simon's) |
+| `armor` | `0x800AE64B`–`0x800AE64C` | bits | L-armor (lead, shares bytes with the scrolls) | see `scrolls.found` | not verified: not reachable from the forest saves in this run (mine or Simon's) |
 | `techniques` | `0x800AE658` | u8/u16 | sword technique bits (lead) | play 0x00; demos 0x2D | partial |
 
 ## Found on the way (not feed fields)
