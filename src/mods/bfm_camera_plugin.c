@@ -188,7 +188,9 @@ static void bfm_camera_pitch(uint32_t cam, double y, double dt) {
         s->pitch_off = 0.0;
         s->pitch_written = -1;
     }
-    const double dir = s_invert_y ? 1.0 : -1.0; /* stick up = look up */
+    /* Stick up is y < 0. A lower pitch lowers the camera, so the view looks
+     * up: not inverted, stick up lowers the pitch. */
+    const double dir = s_invert_y ? -1.0 : 1.0;
     s->pitch_rate = bfm_camera_ramp(s->pitch_rate, y * dir * PITCH_SPEED, dt);
     if (s->pitch_rate == 0.0) return;
     const int lo = s->pitch_base < PITCH_MIN ? s->pitch_base : PITCH_MIN;
