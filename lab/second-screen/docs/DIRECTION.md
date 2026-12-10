@@ -39,24 +39,26 @@ window's top and the quiet tier's first row never move. A caption row that comes
 window's bottom edge by 14 native px into black kept for it, and one that goes gives the rows back
 to black; the quiet tier's rows fill down from its first row. A21 measures this on every frame.
 
-## Measured on the take (polish round 4, the 3x clock, 2026-12-10)
+## Measured on the take (round 5, 2026-12-10)
 
 `tests/capture.py take` (30 fps, 1240×1080, no pointer), filmstrips from `tests/strips.py` (one
 cell = one frame = 33 ms; the marker row at 10 fps), checked by `tests/check-look.py` A12 and A21.
-The take starts 0.93 s after the feed; the times below are take seconds.
+The take starts 0.73 s after the feed; the times below are take seconds.
 
 | Row | Spec, in 30 fps cells | Measured cells | Filmstrip | Verdict |
 |---|---|---|---|---|
 | New day: `Day:` line and clock | cut | 1 cell (`20:45` → `07:00`, `Day: 1 Mon` → `2 Tue`) | `strip-newday` | pass |
-| New day: ruler ticks lit | 2 | 2 (at 27.07 s) | `strip-newday` | pass |
+| New day: ruler ticks lit | 2 | 2 (at 27.27 s) | `strip-newday` | pass |
 | New day: marker 0 h → now | starts after the flash, 12 cells | 0 → 84 px in 13 cells, from cell 2 | `strip-newday` | pass |
 | New day: tiredness fill | 12 cells, with the marker | red 0.74 → 0.05 over the same cells; the fill turns pale when it passes under 70 % | `strip-newday` | pass |
-| Item well flash | 2 | 2, 3, 2 (16.07 s: a rename and a new item, the window grows to 2 caption rows; 33.03 s: two renames, the window back to 1 row; 39.07 s: a new item; the quiet tier adds a row under its others) | `strip-well` | pass within one cell: the capture's 30 fps grid samples the companion's 60 Hz frames at a random phase, and Xvfb's software GL renders a frame that also resizes the window late (A12 allows one cell, as motion-mockup §4 does) |
+| Item well flash | 2 | 2, 2, 2 (16.27 s: a rename and a new item, the window grows to 2 caption rows; 33.23 s: two renames, the window back to 1 row; 39.27 s: a new item; the quiet tier adds a row under its others) | `strip-well` | pass within one cell: the capture's 30 fps grid samples the companion's 60 Hz frames at a random phase, and Xvfb's software GL renders a frame that also resizes the window late (A12 allows one cell, as motion-mockup §4 does) |
 | HP/BP bars | cut | 1 cell (150 → 30, 150 → 60; BP's empty part in `well`) | `strip-hp` | pass |
 | Tiredness at 70 % | cut | 1 cell (pale → red) | `strip-tired70` | pass |
 | Clock and marker step | +15 min, +3 px, cut | 57 steps at rest, every one a whole 15-minute jump (3 px), single cells | `strip-marker` | pass |
-| Tiers | never | 0 px: in all 1380 frames with the panel on screen, the clock's top (y 67) and first column (x 11), the ruler (y 91, x 11 to 298), the window's top (y 134, x 11), the quiet tier's first row (y 138, x 161) and the HUD clusters' edges (x 4, x 305) equal `full-thor`'s (A21) | `strip-well` | pass |
-| Window height | cut | 1 cell at each caption change (16.07 s: 77 → 91 rows tall; 33.03 s: 91 → 77), the top fixed | `strip-well` | pass (counted in "at rest" below) |
+| Tiers | never | 0 px: in all 1380 frames with the panel on screen, the clock's top (y 51) and first column (x 11), the tiredness unit (x 106, y 58), the ruler (y 75, x 11 to 298), the window's top (y 102, x 11), the quiet tier's first row (y 106, x 161), the Fusion tier's first row (y 221) and the HUD clusters' edges (x 4, x 305) equal `full-thor`'s (A21) | `strip-well` | pass |
+| Window height | cut | 1 cell at each caption change (16.27 s: 77 → 91 rows tall; 33.23 s: 91 → 77), the top fixed | `strip-well` | pass (counted in "at rest" below) |
 | Standby | frozen | no change after the entry frame | `strip-standby` | pass |
-| At rest | no cell-to-cell change apart from the clock, marker and caption times | 18 cut changes outside them, none longer than one cell (each at a feed event) | (A12) | pass |
+| At rest | no cell-to-cell change apart from the clock, marker and caption times | 32 cut changes outside them (round 5 adds the rings' and standby's cuts), none longer than one cell (each at a feed event) | (A12) | pass |
+| Change ring (round 5) | 2 | 2 or 3 cells for each of the 16 arrivals; 0 on the 4 units that only moved (A23) | `strip-ring`, `strip-skill` | pass within one cell |
+| Standby hold (round 5) | 30 cells, then a cut | 29 and 30 cells, then quiet in one cell; back to pale 0 cells after the field line; the 0.5 s standby changes nothing (A12) | `strip-standby-enter`, `strip-standby-short` | pass |
 | Reduced motion | end states at 0 ms | no tick flash, the marker in one step, no well flash | `strip-reduced-newday`, `reduced-1240x1080.mp4` | pass |

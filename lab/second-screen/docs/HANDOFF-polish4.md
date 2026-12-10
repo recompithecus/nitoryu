@@ -153,3 +153,44 @@ first row on the page's top; ring frames are not read as tier edges. New: A22 (s
 | 8 | A21: "the `Fusion >` row's place" | not measured on pixels | Its row follows the number of finds by design; test-plan checks its count on the finds column's end and the tap target |
 | 9 | `SCOPE-QUESTIONS` date 2026-12-10 (spec) | 2026-12-09 | The parent's brief gives Simon's answer that date |
 | 10 | — | `capture.py`: a case with feed arguments and no settle time read its settle as `[]` | A bug that the `standbylive` cases hit; fixed |
+
+## Round 5: checks on the final committed tree
+
+Run once on `4b6daa5` (renders from the same `view/` and `mock/`). test-plan and test-r5: exit 0,
+264 sizes, 85 switches at ±1 px, 13 states, the floor as in the README, "round 5: all pass".
+check-look: exit 0; `out/look/report.md` on aka.
+
+| Check | Result | Measured |
+|---|---|---|
+| A1 | pass | 53 stills, 0 off-grid px |
+| A2 | pass | `ideal-thor` 56 colours, `standby-thor` 56, 0 undeclared |
+| A3 | pass | blue: Thor 11.8 %, 480 15.9 %, strip 11.5 % |
+| A4 | pass | 31 windows, longest empty run ≤ 6 |
+| A5 | pass | 3.0x at every size |
+| A6 | pass | clock 13216 px: 10.07x the largest blob below the HUD; 1.04x the portrait blob (the closest margin in the table; nothing new became that blob) |
+| A7 | pass | advances 6 and 8; HUD offsets within 1 px of g1 |
+| A8 | pass | HP 125/150: yellow 39, red 8 |
+| A9 | pass | 117 views; the names drawn in 52, one tap away (declared exemption) in 45 |
+| A10 | pass | test-plan and test-r5 as above; `18` gives way at 480×1080 (and 412×915, 180×320) |
+| A11 | pass | `ideal-thor` 35 words (≤ 35); `full-thor` 65 |
+| A12 | pass | new day at 27.27 s: ticks 2 cells; marker 0 → 84 px over 13 cells; well flashes 2, 2, 2; 57 clock steps; 32 cuts, none longer than a cell; standby 25.0 s: pale 29 cells then quiet, pale again 0 cells after the field line; 35.5 s (0.5 s): no change; 44.0 s: pale 30 cells |
+| A13 | pass | 40 sheets and sprites (no hand: departure 1) |
+| A14 | pass | art equals script output |
+| A15 | pending direction review | |
+| A16 | pass | Thor 16.3 % empty, run 10, 10 under (≤ 11); 480 24.7 %, 11, 11 (≤ 11); strip 12.3 %, 10, 10 (≤ 12) |
+| A17 | pass (new reading) | clock line 11 on every size; worst: Thor 18 (bottom tier), 480 20 (quiet tier), strip 38 (quiet tier) |
+| A18 | pass | 39 stills; the Fusion tier on x 11; the stacked unit on clock end + 12; Day row 263 / 109 / 613 |
+| A19 | pass | 1116 marks, 0 unexplained; night span named by `Night?`, the gauge by `Tired` |
+| A20 | pending direction review | |
+| A21 | pass | 43 stills (with the 4 page stills: first row on the page's top, 144 and 55) and the take: 1380 of 1470 frames, every position equal to `full-thor` |
+| A22 | pass | `standby-*`: 0 px differ outside the clock and the word; the clock all `ink.quiet`; `Standby` at x 166 (Thor), 293 (strip), none at 480; `sbnoclock-*` the same with `--:--` |
+| A23 | pass | 16 arrivals, each ringed 2 or 3 cells; 4 moved units, 0 cells lit |
+| A24 | pass | 39 stills: 0 well px off the spec; `Night?` ends on 298, 151, 377 |
+
+## Not settled (round 5)
+
+1. The held name in `ink.pale` against `ink.quiet` is a small step (the pale ink's top band is
+   the only brighter row); with no hand it is the only mark. The direction should look at
+   `ideal-thor` and `page27-beside` (opinion: it may be too quiet).
+2. The `Fusion >` row's only hint of a tap is `>` (the spec names this cost).
+3. Nothing was seen on the Thor (still open).
