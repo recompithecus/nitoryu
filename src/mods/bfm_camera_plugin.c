@@ -59,11 +59,11 @@
  * at (its set-up stores it in all ten overlays); the town distance differs
  * (0x4B0, 0x3B6 in SC04_015), so it is read from RAM as distance / g(pitch)
  * whenever the record no longer holds what the plugin last wrote (first call,
- * a pause, a savestate load, a game write). Pitch and distance are written
- * together, so that division recovers the town distance exactly; a cached
- * copy of it is used while the record is unchanged, so rounding never adds
- * up. (Taking the record's distance itself as the base after a pause shrank
- * the camera step by step: a soak reached 85.)
+ * a pause, a savestate load, a game write): pitch and distance are written
+ * together, and the game's distances are multiples of 50, so the division
+ * gives the town distance back exactly; a cached copy is used while the
+ * record is unchanged. (Taking the record's distance itself as the base
+ * after a pause shrank the camera step by step: a soak reached 85.)
  *
  * State is host-side and presentation-only: the stick is read with
  * psx_mod_read_local_pad_sticks, which is centred under netplay and rollback,
@@ -217,6 +217,18 @@ static double bfm_camera_pull(double pitch) {
     return 1.0 - PULL_IN * (1.0 - u * u * u);
 }
 
+/* The town distance that, pulled in for this pitch and rounded, gives the
+ * record's distance. Every distance the game's cameras set is a multiple of
+ * 50 (0x4B0, 0x3B6, 0x384, 0x708, ...), so the multiple of 50 among the
+ * candidates is taken when there is one: the game's value comes back exactly
+ * and no rounding error survives a pause or a savestate load. */
+static double bfm_camera_town_distance(int32_t dist, int pitch) {
+    const double g = bfm_camera_pull((double)pitch);
+    const double lo = ((double)dist - 0.5) / g, hi = ((double)dist + 0.5) / g;
+    const double m = ceil(lo / 50.0) * 50.0;
+    return m < hi ? m : (double)dist / g;
+}
+
 /* Tilt from the stick, and the distance that goes with the tilt. */
 static void bfm_camera_pitch(uint32_t cam, double y, double dt) {
     BfmCamState* s = &s_cam;
@@ -225,7 +237,7 @@ static void bfm_camera_pitch(uint32_t cam, double y, double dt) {
     if (target != s->pitch_written || dist != s->dist_written) {
         /* First call, lost state, or the game wrote: start from the record. */
         s->pitch = (double)target;
-        s->dist_base = (double)dist / bfm_camera_pull((double)target);
+        s->dist_base = bfm_camera_town_distance(dist, target);
         s->pitch_written = -1;
         s->dist_written = NO_DISTANCE;
     }
@@ -241,7 +253,8 @@ static void bfm_camera_pitch(uint32_t cam, double y, double dt) {
     if (p > hi) p = hi;
     s->pitch = p;
     const int pitch = (int)lround(p);
-    const int32_t d = (int32_t)lround(s->dist_base * bfm_camera_pull(p));
+    /* From the written (whole) pitch, so the record alone gives it back. */
+    const int32_t d = (int32_t)lround(s->dist_base * bfm_camera_pull((double)pitch));
     psx_mod_write_half(cam + CAM_PITCH_TARGET, (uint16_t)pitch);
     psx_mod_write_half(cam + CAM_PITCH, (uint16_t)pitch);
     psx_mod_write_word(cam + CAM_DISTANCE_TARGET, (uint32_t)d);
