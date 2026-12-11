@@ -49,13 +49,21 @@
  *
  * Lower angle, closer camera. The game has no camera collision, and at its
  * own distance a lower camera sits inside the roofs next to Musashi. Below
- * the game's pitch the plugin pulls the camera in on the distance target
+ * the town pitch the plugin pulls the camera in on the distance target
  * (+0x14; the follow eases the distance +0x10 toward it by 1/4 per frame):
- *   distance = game distance * (1 - 0.55 * (1 - (1 - t)^3)),
- *   t = (game pitch - pitch) / (game pitch - floor), clamped to 0..1,
- * an ease-out, so the camera drops under the eaves early in the tilt: in the
- * village 1200 at 50 degrees, 925 at 45, 736 at 40, 564 at 30, 540 at 20.
- * Above the game's pitch the distance stays the game's.
+ *   distance = town distance * g(pitch),
+ *   g = 1 - 0.55 * (1 - (1 - t)^3),  t = (0x238 - pitch) / (0x238 - floor),
+ * t clamped to 0..1: an ease-out, so the camera drops under the eaves early
+ * in the tilt. In the village 1200 at 50 degrees, 925 at 45, 736 at 40, 564
+ * at 30, 540 at 20. 0x238 is the pitch every town camera of the family starts
+ * at (its set-up stores it in all ten overlays); the town distance differs
+ * (0x4B0, 0x3B6 in SC04_015), so it is read from RAM as distance / g(pitch)
+ * whenever the record no longer holds what the plugin last wrote (first call,
+ * a pause, a savestate load, a game write). Pitch and distance are written
+ * together, so that division recovers the town distance exactly; a cached
+ * copy of it is used while the record is unchanged, so rounding never adds
+ * up. (Taking the record's distance itself as the base after a pause shrank
+ * the camera step by step: a soak reached 85.)
  *
  * State is host-side and presentation-only: the stick is read with
  * psx_mod_read_local_pad_sticks, which is centred under netplay and rollback,
@@ -79,6 +87,7 @@
 #define STEP_YAW 0x200 /* one direction step: 45 degrees */
 
 #define PITCH_MIN 0xE4
+#define TOWN_PITCH 0x238 /* every town camera of the family starts here */
 #define CAM_DISTANCE_TARGET 0x14u
 #define PULL_IN 0.55 /* distance at the floor: 45 % of the game's */
 #define NO_DISTANCE INT32_MIN
@@ -121,10 +130,9 @@ typedef struct {
     uint16_t yaw_written;
     double yaw_rate;    /* angle units per second, ramped */
     double pitch_rate;
-    double pitch_off;   /* tilt added to the game's pitch target */
-    int pitch_base;     /* the game's pitch target */
-    int pitch_written;  /* last pitch target written, -1 = none */
-    int32_t dist_base;     /* the game's distance target */
+    double pitch;          /* stick pitch (fractional) */
+    int pitch_written;     /* last pitch target written, -1 = none */
+    double dist_base;      /* the town distance (distance at g = 1) */
     int32_t dist_written;  /* last distance target written, NO_DISTANCE = none */
 } BfmCamState;
 
@@ -199,52 +207,47 @@ static void bfm_camera_yaw(uint32_t cam, uint32_t dirp, double x, double dt) {
     psx_mod_counter_add("bfm.camera.yaw", 1);
 }
 
+/* Distance factor for a pitch (header comment): 1 at and above the town
+ * pitch, down to 1 - PULL_IN at the floor. */
+static double bfm_camera_pull(double pitch) {
+    double t = (double)(TOWN_PITCH - pitch) / (double)(TOWN_PITCH - PITCH_MIN);
+    if (t < 0.0) t = 0.0;
+    if (t > 1.0) t = 1.0;
+    const double u = 1.0 - t;
+    return 1.0 - PULL_IN * (1.0 - u * u * u);
+}
+
+/* Tilt from the stick, and the distance that goes with the tilt. */
 static void bfm_camera_pitch(uint32_t cam, double y, double dt) {
     BfmCamState* s = &s_cam;
     const int target = (int16_t)psx_mod_read_half(cam + CAM_PITCH_TARGET);
-    if (target != s->pitch_written) {
-        /* First call, or the game set its own pitch: that is the new base. */
-        s->pitch_base = target;
-        s->pitch_off = 0.0;
+    const int32_t dist = (int32_t)psx_mod_read_word(cam + CAM_DISTANCE_TARGET);
+    if (target != s->pitch_written || dist != s->dist_written) {
+        /* First call, lost state, or the game wrote: start from the record. */
+        s->pitch = (double)target;
+        s->dist_base = (double)dist / bfm_camera_pull((double)target);
         s->pitch_written = -1;
+        s->dist_written = NO_DISTANCE;
     }
     /* Stick up is y < 0. A lower pitch lowers the camera, so the view looks
      * up: not inverted, stick up lowers the pitch. */
     const double dir = s_invert_y ? -1.0 : 1.0;
     s->pitch_rate = bfm_camera_ramp(s->pitch_rate, y * dir * PITCH_SPEED, dt);
     if (s->pitch_rate == 0.0) return;
-    const int lo = s->pitch_base < PITCH_MIN ? s->pitch_base : PITCH_MIN;
-    const int hi = s->pitch_base > PITCH_MAX ? s->pitch_base : PITCH_MAX;
-    double p = (double)s->pitch_base + s->pitch_off + s->pitch_rate * dt;
+    const double lo = s->pitch < PITCH_MIN ? s->pitch : PITCH_MIN;
+    const double hi = s->pitch > PITCH_MAX ? s->pitch : PITCH_MAX;
+    double p = s->pitch + s->pitch_rate * dt;
     if (p < lo) p = lo;
     if (p > hi) p = hi;
-    s->pitch_off = p - (double)s->pitch_base;
+    s->pitch = p;
     const int pitch = (int)lround(p);
+    const int32_t d = (int32_t)lround(s->dist_base * bfm_camera_pull(p));
     psx_mod_write_half(cam + CAM_PITCH_TARGET, (uint16_t)pitch);
     psx_mod_write_half(cam + CAM_PITCH, (uint16_t)pitch);
+    psx_mod_write_word(cam + CAM_DISTANCE_TARGET, (uint32_t)d);
     s->pitch_written = pitch;
+    s->dist_written = d;
     psx_mod_counter_add("bfm.camera.pitch", 1);
-}
-
-/* Pull the camera in as the pitch drops below the game's (header comment). */
-static void bfm_camera_distance(uint32_t cam) {
-    BfmCamState* s = &s_cam;
-    const int32_t target = (int32_t)psx_mod_read_word(cam + CAM_DISTANCE_TARGET);
-    if (target != s->dist_written) {
-        /* First call, or the game set its own distance. */
-        s->dist_base = target;
-        s->dist_written = NO_DISTANCE;
-    }
-    if (s->dist_written == NO_DISTANCE && s->pitch_off == 0.0) return;
-    const double span = (double)(s->pitch_base - PITCH_MIN);
-    double t = span > 0.0 ? -s->pitch_off / span : 0.0;
-    if (t < 0.0) t = 0.0;
-    if (t > 1.0) t = 1.0;
-    const double u = 1.0 - t;
-    const double ease = 1.0 - u * u * u;
-    const int32_t dist = (int32_t)lround((double)s->dist_base * (1.0 - PULL_IN * ease));
-    if (dist != target) psx_mod_write_word(cam + CAM_DISTANCE_TARGET, (uint32_t)dist);
-    s->dist_written = dist;
 }
 
 static int bfm_camera_step(CPUState* cpu, uint32_t site) {
@@ -291,7 +294,6 @@ static int bfm_camera_step(CPUState* cpu, uint32_t site) {
     bfm_camera_deflection(sticks[2], sticks[3], &x, &y);
     bfm_camera_yaw(cam, dirp, x, dt);
     bfm_camera_pitch(cam, y, dt);
-    bfm_camera_distance(cam);
     return 1;
 }
 
