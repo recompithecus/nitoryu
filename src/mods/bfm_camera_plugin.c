@@ -47,23 +47,39 @@
  * coincide on the ground plane and the game's camera-relative movement loses
  * its heading; at 82 degrees and full distance they are 167 units apart.
  *
- * Lower angle, closer camera. The game has no camera collision, and at its
- * own distance a lower camera sits inside the roofs next to Musashi. Below
- * the town pitch the plugin pulls the camera in on the distance target
- * (+0x14; the follow eases the distance +0x10 toward it by 1/4 per frame):
- *   distance = town distance * g(pitch),
- *   g = 1 - 0.55 * (1 - (1 - t)^3),  t = (0x238 - pitch) / (0x238 - floor),
- * t clamped to 0..1: an ease-out, so the camera drops under the eaves early
- * in the tilt. In the village 1200 at 50 degrees, 925 at 45, 736 at 40, 564
- * at 30, 540 at 20. 0x238 is the pitch every town camera of the family starts
- * at (its set-up stores it in all ten overlays); the town distance differs
- * (0x4B0, 0x3B6 in SC04_015), so it is read from RAM as distance / g(pitch)
- * whenever the record no longer holds what the plugin last wrote (first call,
- * a pause, a savestate load, a game write): pitch and distance are written
- * together, and the game's distances are multiples of 50, so the division
- * gives the town distance back exactly; a cached copy is used while the
- * record is unchanged. (Taking the record's distance itself as the base
- * after a pause shrank the camera step by step: a soak reached 85.)
+ * Lower angle, closer camera: below the town pitch the camera moves in
+ * toward Musashi and looks a little higher, toward his shoulders, so the
+ * floor is an over-the-shoulder view. The game has no camera collision; at
+ * its own distance a low camera also sits inside the roofs next to him.
+ * With h = 0.4 t + 0.6 t^2, t = (0x238 - pitch) / (0x238 - floor) clamped
+ * to 0..1 (it starts at once below the town pitch and speeds up toward the
+ * floor):
+ *   distance target (+0x14) = town distance * (1 - (1 - low) * h),
+ *   look-at height (+0x30 and +0x2A, reference offset Y; negative is up)
+ *     = town offset - 60 * h,
+ * where low is the option "low-angle distance" (percent of the town distance
+ * at the floor, default 25). The follow eases the distance +0x10 toward
+ * +0x14 by 1/4 per frame. Village at the default: 1200 at 50 degrees, 1126
+ * at 45, 1021 at 40, 822 at 33, 719 at 30, 477 at 24, 300 at 20; look-at 0,
+ * 5, 12, 25, 32, 48, 60 units up.
+ *
+ * Near plane: the game drops a model's polygons once they come too close to
+ * the camera. At 20 degrees beside the fountain Musashi is whole at a
+ * distance of 270 and loses his body at 240 (pictures of the vanilla build
+ * with the record written). The distance therefore never goes below 280
+ * (NEAR_MIN), whatever the option says; a town distance below that is left
+ * as it is.
+ *
+ * 0x238 is the pitch every town camera of the family starts at (all ten
+ * overlays store it). Their distance (0x4B0; 0x3B6 in SC04_015) and look-at
+ * offset (0; -0x50 in SC04_015) differ, so they are kept while the record
+ * holds what the plugin last wrote (also across a pause), and worked out
+ * from the record otherwise (a savestate load, a game write): offset =
+ * record - lift(pitch) exactly; distance = record / factor(pitch), snapped to
+ * the multiple of 50 among the candidates (every distance the game sets is
+ * one), which is exact unless the near limit cut the distance, where the
+ * town distance 0x4B0 is assumed. (Taking the record's distance itself as
+ * the base after a pause shrank the camera step by step: a soak reached 85.)
  *
  * State is host-side and presentation-only: the stick is read with
  * psx_mod_read_local_pad_sticks, which is centred under netplay and rollback,
@@ -76,6 +92,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CAM_PITCH 0x18u
@@ -89,7 +106,12 @@
 #define PITCH_MIN 0xE4
 #define TOWN_PITCH 0x238 /* every town camera of the family starts here */
 #define CAM_DISTANCE_TARGET 0x14u
-#define PULL_IN 0.55 /* distance at the floor: 45 % of the game's */
+#define CAM_REF_Y 0x2Au
+#define CAM_REF_Y_TARGET 0x30u
+#define LOW_DEFAULT 25   /* percent of the town distance at the floor */
+#define NEAR_MIN 280     /* below this the near plane cuts Musashi */
+#define LIFT_MAX 60      /* look-at raised this much at the floor */
+#define TOWN_DISTANCE 0x4B0
 #define NO_DISTANCE INT32_MIN
 #define PITCH_MAX 0x3A0
 
@@ -134,11 +156,14 @@ typedef struct {
     int pitch_written;     /* last pitch target written, -1 = none */
     double dist_base;      /* the town distance (distance at g = 1) */
     int32_t dist_written;  /* last distance target written, NO_DISTANCE = none */
+    int ref_base;          /* the town look-at offset Y */
+    int ref_written;       /* last look-at offset written */
 } BfmCamState;
 
 static BfmCamState s_cam;
 static volatile uint32_t s_vblanks;
 static int s_invert_y;
+static int s_low_pct = LOW_DEFAULT;
 
 static void bfm_camera_vblank(void) { s_vblanks++; }
 
@@ -146,6 +171,14 @@ static void bfm_camera_reset(void) {
     memset(&s_cam, 0, sizeof s_cam);
     s_cam.pitch_written = -1;
     s_cam.dist_written = NO_DISTANCE;
+}
+
+/* After a gap (a pause, a menu) only the motion starts again; what the
+ * plugin wrote stays valid while the record still holds it. */
+static void bfm_camera_restart_motion(void) {
+    s_cam.engaged = 0;
+    s_cam.yaw_rate = 0.0;
+    s_cam.pitch_rate = 0.0;
 }
 
 static int bfm_camera_body_ok(uint32_t site) {
@@ -207,39 +240,53 @@ static void bfm_camera_yaw(uint32_t cam, uint32_t dirp, double x, double dt) {
     psx_mod_counter_add("bfm.camera.yaw", 1);
 }
 
-/* Distance factor for a pitch (header comment): 1 at and above the town
- * pitch, down to 1 - PULL_IN at the floor. */
-static double bfm_camera_pull(double pitch) {
+/* How far a pitch is into the low range: 0 at the town pitch and above,
+ * 1 at the floor, starting at once and speeding up (header comment). */
+static double bfm_camera_low(double pitch) {
     double t = (double)(TOWN_PITCH - pitch) / (double)(TOWN_PITCH - PITCH_MIN);
     if (t < 0.0) t = 0.0;
     if (t > 1.0) t = 1.0;
-    const double u = 1.0 - t;
-    return 1.0 - PULL_IN * (1.0 - u * u * u);
+    return 0.4 * t + 0.6 * t * t;
 }
 
-/* The town distance that, pulled in for this pitch and rounded, gives the
- * record's distance. Every distance the game's cameras set is a multiple of
- * 50 (0x4B0, 0x3B6, 0x384, 0x708, ...), so the multiple of 50 among the
- * candidates is taken when there is one: the game's value comes back exactly
- * and no rounding error survives a pause or a savestate load. */
+static double bfm_camera_pull(double pitch) {
+    return 1.0 - (1.0 - s_low_pct / 100.0) * bfm_camera_low(pitch);
+}
+
+static int bfm_camera_lift(int pitch) {
+    return (int)lround(LIFT_MAX * bfm_camera_low((double)pitch));
+}
+
+static int32_t bfm_camera_distance_for(double base, int pitch) {
+    int32_t d = (int32_t)lround(base * bfm_camera_pull((double)pitch));
+    const int32_t floor = base < NEAR_MIN ? (int32_t)lround(base) : NEAR_MIN;
+    return d < floor ? floor : d;
+}
+
+/* The town distance that gives the record's distance at this pitch (header
+ * comment): the multiple of 50 among the candidates when there is one. */
 static double bfm_camera_town_distance(int32_t dist, int pitch) {
+    if (dist <= NEAR_MIN && pitch < TOWN_PITCH) return TOWN_DISTANCE;
     const double g = bfm_camera_pull((double)pitch);
     const double lo = ((double)dist - 0.5) / g, hi = ((double)dist + 0.5) / g;
     const double m = ceil(lo / 50.0) * 50.0;
     return m < hi ? m : (double)dist / g;
 }
 
-/* Tilt from the stick, and the distance that goes with the tilt. */
+/* Tilt from the stick, and the distance and look-at height that go with it. */
 static void bfm_camera_pitch(uint32_t cam, double y, double dt) {
     BfmCamState* s = &s_cam;
     const int target = (int16_t)psx_mod_read_half(cam + CAM_PITCH_TARGET);
     const int32_t dist = (int32_t)psx_mod_read_word(cam + CAM_DISTANCE_TARGET);
-    if (target != s->pitch_written || dist != s->dist_written) {
+    const int ref = (int16_t)psx_mod_read_half(cam + CAM_REF_Y_TARGET);
+    if (target != s->pitch_written || dist != s->dist_written || ref != s->ref_written) {
         /* First call, lost state, or the game wrote: start from the record. */
         s->pitch = (double)target;
         s->dist_base = bfm_camera_town_distance(dist, target);
+        s->ref_base = ref + bfm_camera_lift(target);
         s->pitch_written = -1;
         s->dist_written = NO_DISTANCE;
+        s->ref_written = INT32_MIN;
     }
     /* Stick up is y < 0. A lower pitch lowers the camera, so the view looks
      * up: not inverted, stick up lowers the pitch. */
@@ -254,12 +301,16 @@ static void bfm_camera_pitch(uint32_t cam, double y, double dt) {
     s->pitch = p;
     const int pitch = (int)lround(p);
     /* From the written (whole) pitch, so the record alone gives it back. */
-    const int32_t d = (int32_t)lround(s->dist_base * bfm_camera_pull((double)pitch));
+    const int32_t d = bfm_camera_distance_for(s->dist_base, pitch);
+    const int r = s->ref_base - bfm_camera_lift(pitch);
     psx_mod_write_half(cam + CAM_PITCH_TARGET, (uint16_t)pitch);
     psx_mod_write_half(cam + CAM_PITCH, (uint16_t)pitch);
     psx_mod_write_word(cam + CAM_DISTANCE_TARGET, (uint32_t)d);
+    psx_mod_write_half(cam + CAM_REF_Y_TARGET, (uint16_t)r);
+    psx_mod_write_half(cam + CAM_REF_Y, (uint16_t)r);
     s->pitch_written = pitch;
     s->dist_written = d;
+    s->ref_written = r;
     psx_mod_counter_add("bfm.camera.pitch", 1);
 }
 
@@ -274,10 +325,12 @@ static int bfm_camera_step(CPUState* cpu, uint32_t site) {
 
     const uint32_t now = s_vblanks;
     const uint32_t gap = now - s->last_vb;
-    if (!s->live || gap > RESET_GAP || cam != s->cam) {
+    if (!s->live || cam != s->cam) {
         bfm_camera_reset();
         s->live = 1;
         s->cam = cam;
+    } else if (gap > RESET_GAP) {
+        bfm_camera_restart_motion();
     }
     s->last_vb = now;
     const double dt = (double)(gap == 0 ? 1u : gap > 4u ? 4u : gap) / VBLANK_HZ;
@@ -336,23 +389,40 @@ static const struct {
     {0x80180AC0u, bfm_camera_site_8},
 };
 
+static int bfm_camera_parse_low(const char* value) {
+    int v = LOW_DEFAULT;
+    if (value && *value) v = atoi(value);
+    if (v < 10) v = 10;
+    if (v > 100) v = 100;
+    return v;
+}
+
 static void bfm_camera_read_options(void) {
-    char invert[8] = "";
+    char invert[8] = "", low[8] = "";
     (void)psx_mod_current_option_value("invert_vertical", invert, sizeof invert);
     s_invert_y = strcmp(invert, "true") == 0;
+    (void)psx_mod_current_option_value("low_angle_distance", low, sizeof low);
+    s_low_pct = bfm_camera_parse_low(low);
 }
 
 static void bfm_camera_activate(void) {
     bfm_camera_reset();
     bfm_camera_read_options();
-    fprintf(stdout, "brave-fencer-musashi: right-stick camera (invert vertical: %s)\n",
-            s_invert_y ? "yes" : "no");
+    fprintf(stdout,
+            "brave-fencer-musashi: right-stick camera (invert vertical: %s, low-angle distance: %d%%)\n",
+            s_invert_y ? "yes" : "no", s_low_pct);
 }
 
 static int bfm_camera_option_changed(const char* option_id, const char* value) {
-    if (strcmp(option_id, "invert_vertical") != 0) return 0;
-    s_invert_y = value && strcmp(value, "true") == 0;
-    return 1;
+    if (strcmp(option_id, "invert_vertical") == 0) {
+        s_invert_y = value && strcmp(value, "true") == 0;
+        return 1;
+    }
+    if (strcmp(option_id, "low_angle_distance") == 0) {
+        s_low_pct = bfm_camera_parse_low(value);
+        return 1;
+    }
+    return 0;
 }
 
 PSX_MOD_CONSTRUCTOR(bfm_register_camera_plugin) {

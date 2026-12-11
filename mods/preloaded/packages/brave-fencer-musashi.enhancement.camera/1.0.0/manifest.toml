@@ -27,6 +27,18 @@ group = "Controls"
 type = "boolean"
 default = "false"
 
+[[option]]
+feature = "camera"
+id = "low_angle_distance"
+label = "Low-angle distance"
+description = "How close the camera comes when tilted all the way down, in percent of the normal distance. Lower is closer, over the shoulder. It never comes closer than the game can draw Musashi."
+group = "Controls"
+type = "integer"
+min = 10
+max = 100
+step = 5
+default = 25
+
 [[plugin]]
 feature = "camera"
 id = "bfm.camera"
