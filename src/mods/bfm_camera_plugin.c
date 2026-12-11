@@ -38,12 +38,24 @@
  * the yaw back to the game. A game write to the camera (an area change, a
  * scene) also hands it back, and resets the tilt.
  *
- * Tilt range: 0x1C7 (40 degrees down) to 0x3A0 (82 degrees); the towns
- * start at 0x238 (50 degrees). 0x1C7 is the game's default field-camera
- * pitch. The game has no camera collision: lower, the camera enters roofs
- * next to it (seen at 0x155 in Grillin' Village). Near 90 degrees the view and
- * reference points coincide on the ground plane and the game's
- * camera-relative movement loses its heading.
+ * Tilt range: 0xE4 (20 degrees down) to 0x3A0 (82 degrees); the towns
+ * start at 0x238 (50 degrees). The floor comes from the projection: the
+ * game's GTE projection distance H is 500 for a 240-line screen, so the top
+ * screen edge looks 13.5 degrees above the view axis; at 20 degrees it still
+ * looks 6.5 degrees below the horizon (5.7 at 21:9), so no picture shows the
+ * empty space above the town. Near 90 degrees the view and reference points
+ * coincide on the ground plane and the game's camera-relative movement loses
+ * its heading; at 82 degrees and full distance they are 167 units apart.
+ *
+ * Lower angle, closer camera. The game has no camera collision, and at its
+ * own distance a lower camera sits inside the roofs next to Musashi. Below
+ * the game's pitch the plugin pulls the camera in on the distance target
+ * (+0x14; the follow eases the distance +0x10 toward it by 1/4 per frame):
+ *   distance = game distance * (1 - 0.55 * (1 - (1 - t)^3)),
+ *   t = (game pitch - pitch) / (game pitch - floor), clamped to 0..1,
+ * an ease-out, so the camera drops under the eaves early in the tilt: in the
+ * village 1200 at 50 degrees, 925 at 45, 736 at 40, 564 at 30, 540 at 20.
+ * Above the game's pitch the distance stays the game's.
  *
  * State is host-side and presentation-only: the stick is read with
  * psx_mod_read_local_pad_sticks, which is centred under netplay and rollback,
@@ -54,6 +66,7 @@
 #include "func_override.h"
 
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -65,7 +78,10 @@
 #define ANGLE_ONE 4096.0
 #define STEP_YAW 0x200 /* one direction step: 45 degrees */
 
-#define PITCH_MIN 0x1C7
+#define PITCH_MIN 0xE4
+#define CAM_DISTANCE_TARGET 0x14u
+#define PULL_IN 0.55 /* distance at the floor: 45 % of the game's */
+#define NO_DISTANCE INT32_MIN
 #define PITCH_MAX 0x3A0
 
 #define DEAD_ZONE 0.15
@@ -108,6 +124,8 @@ typedef struct {
     double pitch_off;   /* tilt added to the game's pitch target */
     int pitch_base;     /* the game's pitch target */
     int pitch_written;  /* last pitch target written, -1 = none */
+    int32_t dist_base;     /* the game's distance target */
+    int32_t dist_written;  /* last distance target written, NO_DISTANCE = none */
 } BfmCamState;
 
 static BfmCamState s_cam;
@@ -119,6 +137,7 @@ static void bfm_camera_vblank(void) { s_vblanks++; }
 static void bfm_camera_reset(void) {
     memset(&s_cam, 0, sizeof s_cam);
     s_cam.pitch_written = -1;
+    s_cam.dist_written = NO_DISTANCE;
 }
 
 static int bfm_camera_body_ok(uint32_t site) {
@@ -207,6 +226,27 @@ static void bfm_camera_pitch(uint32_t cam, double y, double dt) {
     psx_mod_counter_add("bfm.camera.pitch", 1);
 }
 
+/* Pull the camera in as the pitch drops below the game's (header comment). */
+static void bfm_camera_distance(uint32_t cam) {
+    BfmCamState* s = &s_cam;
+    const int32_t target = (int32_t)psx_mod_read_word(cam + CAM_DISTANCE_TARGET);
+    if (target != s->dist_written) {
+        /* First call, or the game set its own distance. */
+        s->dist_base = target;
+        s->dist_written = NO_DISTANCE;
+    }
+    if (s->dist_written == NO_DISTANCE && s->pitch_off == 0.0) return;
+    const double span = (double)(s->pitch_base - PITCH_MIN);
+    double t = span > 0.0 ? -s->pitch_off / span : 0.0;
+    if (t < 0.0) t = 0.0;
+    if (t > 1.0) t = 1.0;
+    const double u = 1.0 - t;
+    const double ease = 1.0 - u * u * u;
+    const int32_t dist = (int32_t)lround((double)s->dist_base * (1.0 - PULL_IN * ease));
+    if (dist != target) psx_mod_write_word(cam + CAM_DISTANCE_TARGET, (uint32_t)dist);
+    s->dist_written = dist;
+}
+
 static int bfm_camera_step(CPUState* cpu, uint32_t site) {
     if (!bfm_camera_body_ok(site)) {
         psx_mod_counter_add("bfm.camera.body_mismatch", 1);
@@ -251,6 +291,7 @@ static int bfm_camera_step(CPUState* cpu, uint32_t site) {
     bfm_camera_deflection(sticks[2], sticks[3], &x, &y);
     bfm_camera_yaw(cam, dirp, x, dt);
     bfm_camera_pitch(cam, y, dt);
+    bfm_camera_distance(cam);
     return 1;
 }
 
