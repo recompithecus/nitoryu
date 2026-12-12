@@ -10,9 +10,10 @@
  * The rest of the widening is per-game config in game.toml [widescreen] and
  * the plugin pieces below: an entry hook on the object visibility test,
  * guarded instruction hooks on every area overlay's terrain screen-X rejects,
- * a wrap of the map-tile overlays' terrain footprint function, and a VBlank
- * pass that docks the HUD. Each is identity while the display aspect is 4:3:
- * the live widescreen margin is then 0.
+ * a wrap of the map-tile overlays' terrain footprint function, a VBlank pass
+ * that docks the HUD, and a world-scene predicate that keeps a paused field
+ * wide. Each is identity while the display aspect is 4:3: the live widescreen
+ * margin is then 0.
  */
 #include "mod_plugins.h"
 #include "cpu_state.h"
@@ -193,6 +194,24 @@ static void bfm_cull_hook(CPUState* cpu, uint32_t address) {
     psx_mod_counter_add("bfm.widescreen.cull_widened", 1);
 }
 
+/*
+ * Pause. Opening a field menu (CONFIG on START, the item menus) sets the
+ * active-menu byte 0x800B9A13 and freezes the frame: the game re-links the
+ * previous frame's ordering table each frame and draws the menu over it, with
+ * no GTE projection. The GTE classifier then calls the frame 2D and presents
+ * it 4:3. While the game is in the field (game mode 0x800B99DE = 11) with a
+ * menu open, the frozen world is the one the player just saw, so the frame
+ * stays wide; the menu keeps its native proportions in the middle.
+ */
+#define BFM_GAME_MODE 0x800B99DEu
+#define BFM_GAME_MODE_FIELD 11u
+#define BFM_ACTIVE_MENU 0x800B9A13u
+
+static int bfm_paused_field(void) {
+    return psx_mod_read_half(BFM_GAME_MODE) == BFM_GAME_MODE_FIELD &&
+           psx_mod_read_byte(BFM_ACTIVE_MENU) != 0;
+}
+
 static void bfm_widescreen_activate(void) {
     char aspect[16] = "";
     (void)psx_mod_current_option_value("aspect", aspect, sizeof aspect);
@@ -205,6 +224,7 @@ static void bfm_widescreen_activate(void) {
     } else {
         (void)psx_mod_set_fixed_display_aspect(16, 9);
     }
+    psx_mod_set_world_scene_predicate(bfm_paused_field);
     fprintf(stdout, "brave-fencer-musashi: widescreen %s\n",
             aspect[0] ? aspect : "16:9");
 }
