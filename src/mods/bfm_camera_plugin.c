@@ -19,19 +19,33 @@
  * five more words of the function before it acts.
  *
  * Camera record (0x80126948 for the field camera; the wrap uses a0):
- *   +0x1A yaw, +0x22 yaw target (12-bit angles, 0x1000 = 360 degrees). The
- *   area's follow function, which runs right after the step, turns +0x1A
- *   toward +0x22, then builds the view from them.
+ *   +0x18 pitch, +0x1A yaw, +0x20 pitch target, +0x22 yaw target
+ *   (12-bit angles, 0x1000 = 360 degrees). The area's follow function,
+ *   which runs right after the step, turns +0x1A toward +0x22, eases the rest,
+ *   then builds the view from them.
  *
- * Right stick: orbit. X turns the view (right = right) at a speed that
- * follows the deflection, up to 180 degrees per second. A 15 % radial dead
- * zone, a 1.5 power response curve and a short ramp on the speed keep moves
- * fine and smooth. After release the camera stays where it was left.
+ * Right stick: orbit only. X turns the view (right = right) at a speed that
+ * follows the deflection, up to 180 degrees per second; Y tilts it, up = look
+ * up (lower camera), unless "invert vertical" is on, up to 90 degrees per
+ * second. The tilt changes nothing else. A 15 % radial dead zone, a 1.5 power
+ * response curve and a short ramp on the speed keep moves fine and smooth.
+ * After release the camera stays where it was left.
+ *
+ * Tilt range 0xE4 (20 degrees down) to 0x3A0 (82). The game's GTE projection
+ * distance H is 500 for a 240-line screen, so the top screen edge looks 13.5
+ * degrees above the view axis; at 20 degrees it still looks 6.5 degrees below
+ * the horizon. At 82 degrees view and look-at point stay 167 units apart at
+ * the town distance, so camera-relative movement keeps its heading.
  *
  * The direction index follows the stick's yaw (the nearest of the eight), so
  * L2/R2 still step from wherever the camera points; a step hands the yaw
  * back to the game. A game write to the yaw (an area set-up, a scene) hands
  * it back too.
+ *
+ * Persistence. The pitch is kept while the record holds what the plugin last
+ * wrote, also across a pause (a gap only restarts the motion). When the
+ * record differs (an area set-up or a scene wrote the camera, or a savestate
+ * load), the plugin starts again from the record.
  *
  * Input is local only, and the plugin's own state is host-side. In the guest
  * it writes the camera record. With no local input (no device; netplay and
@@ -47,15 +61,20 @@
 #include <stdio.h>
 #include <string.h>
 
+#define CAM_PITCH 0x18u
 #define CAM_YAW 0x1Au
+#define CAM_PITCH_TARGET 0x20u
 #define CAM_YAW_TARGET 0x22u
 
 #define ANGLE_ONE 4096.0
 #define STEP_YAW 0x200 /* one direction step: 45 degrees */
+#define PITCH_MIN 0xE4
+#define PITCH_MAX 0x3A0
 
 #define DEAD_ZONE 0.15
 #define CURVE 1.5
 #define YAW_SPEED (ANGLE_ONE / 2.0)   /* 180 degrees per second */
+#define PITCH_SPEED (ANGLE_ONE / 4.0) /* 90 degrees per second */
 #define RAMP_UP_S 0.10
 #define RAMP_DOWN_S 0.06
 #define VBLANK_HZ 59.94
@@ -88,21 +107,28 @@ typedef struct {
     double yaw;         /* stick yaw, 0..4096 */
     uint16_t yaw_written;
     double yaw_rate;    /* angle units per second, ramped */
+    double pitch_rate;
+    double pitch;       /* stick pitch (fractional) */
+    int pitch_written;  /* last pitch target written, -1 = none */
 } BfmCamState;
 
 static BfmCamState s_cam;
 static volatile uint32_t s_vblanks = 1;
+static int s_invert_y;
 
 static void bfm_camera_vblank(void) { s_vblanks++; }
 
 static void bfm_camera_reset(void) {
     memset(&s_cam, 0, sizeof s_cam);
+    s_cam.pitch_written = -1;
 }
 
-/* After a gap (a pause, a menu) only the motion starts again. */
+/* After a gap (a pause, a menu) only the motion starts again; what the
+ * plugin wrote stays valid while the record still holds it. */
 static void bfm_camera_restart_motion(void) {
     s_cam.engaged = 0;
     s_cam.yaw_rate = 0.0;
+    s_cam.pitch_rate = 0.0;
 }
 
 static int bfm_camera_body_ok(uint32_t site) {
@@ -165,6 +191,34 @@ static void bfm_camera_yaw(uint32_t cam, uint32_t dirp, double x, double dt) {
     psx_mod_counter_add("bfm.camera.yaw", 1);
 }
 
+/* Tilt only: the stick changes the pitch and nothing else. */
+static void bfm_camera_pitch(uint32_t cam, double y, double dt) {
+    BfmCamState* s = &s_cam;
+    const int target = (int16_t)psx_mod_read_half(cam + CAM_PITCH_TARGET);
+    if (target != s->pitch_written) {
+        /* First call, lost state, or the game wrote: start from the record. */
+        s->pitch = (double)target;
+        s->pitch_written = -1;
+    }
+    /* Stick up is y < 0. A lower pitch lowers the camera, so the view looks
+     * up: not inverted, stick up lowers the pitch. */
+    const double dir = s_invert_y ? -1.0 : 1.0;
+    s->pitch_rate = bfm_camera_ramp(s->pitch_rate, y * dir * PITCH_SPEED, dt);
+    if (fabs(s->pitch_rate) < 1.0 && y == 0.0) s->pitch_rate = 0.0;
+    if (s->pitch_rate == 0.0) return;
+    const double lo = s->pitch < PITCH_MIN ? s->pitch : PITCH_MIN;
+    const double hi = s->pitch > PITCH_MAX ? s->pitch : PITCH_MAX;
+    double p = s->pitch + s->pitch_rate * dt;
+    if (p < lo) p = lo;
+    if (p > hi) p = hi;
+    s->pitch = p;
+    const int pitch = (int)lround(p);
+    psx_mod_write_half(cam + CAM_PITCH_TARGET, (uint16_t)pitch);
+    psx_mod_write_half(cam + CAM_PITCH, (uint16_t)pitch);
+    s->pitch_written = pitch;
+    psx_mod_counter_add("bfm.camera.pitch", 1);
+}
+
 static int bfm_camera_step(CPUState* cpu, uint32_t site) {
     if (!bfm_camera_body_ok(site)) {
         psx_mod_counter_add("bfm.camera.body_mismatch", 1);
@@ -212,6 +266,7 @@ static int bfm_camera_step(CPUState* cpu, uint32_t site) {
     double x, y;
     bfm_camera_deflection(sticks[2], sticks[3], &x, &y);
     bfm_camera_yaw(cam, dirp, x, dt);
+    bfm_camera_pitch(cam, y, dt);
     return 1;
 }
 
@@ -241,9 +296,23 @@ static const struct {
     {0x80180AC0u, bfm_camera_site_8},
 };
 
+static void bfm_camera_read_options(void) {
+    char invert[8] = "";
+    (void)psx_mod_current_option_value("invert_vertical", invert, sizeof invert);
+    s_invert_y = strcmp(invert, "true") == 0;
+}
+
 static void bfm_camera_activate(void) {
     bfm_camera_reset();
-    fprintf(stdout, "brave-fencer-musashi: right-stick camera\n");
+    bfm_camera_read_options();
+    fprintf(stdout, "brave-fencer-musashi: right-stick camera (invert vertical: %s)\n",
+            s_invert_y ? "yes" : "no");
+}
+
+static int bfm_camera_option_changed(const char* option_id, const char* value) {
+    if (strcmp(option_id, "invert_vertical") != 0) return 0;
+    s_invert_y = value && strcmp(value, "true") == 0;
+    return 1;
 }
 
 PSX_MOD_CONSTRUCTOR(bfm_register_camera_plugin) {
@@ -251,6 +320,7 @@ PSX_MOD_CONSTRUCTOR(bfm_register_camera_plugin) {
     (void)psx_mod_register_session_reset_plugin("bfm.camera", bfm_camera_reset);
     (void)psx_mod_register_savestate_plugin("bfm.camera", bfm_camera_reset);
     (void)psx_mod_register_vblank_plugin("bfm.camera", bfm_camera_vblank);
+    (void)psx_mod_register_option_changed_plugin("bfm.camera", bfm_camera_option_changed);
     unsigned failed = 0;
     for (unsigned i = 0; i < sizeof k_sites / sizeof k_sites[0]; ++i)
         if (!psx_mod_register_function_override("bfm.camera:step", k_sites[i].address,
