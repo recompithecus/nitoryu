@@ -3,7 +3,7 @@ id = "brave-fencer-musashi.enhancement.camera"
 version = "1.0.0"
 name = "Right-stick camera"
 author = "Brave Fencer Musashi Recompiled"
-description = "Turns and tilts the camera with the right stick in the places where the game lets L2 and R2 turn it (the towns). Elsewhere the stick does nothing."
+description = "Turns and tilts the camera with the right stick, and zooms it with the L2 and R2 triggers, in the places where the game lets L2 and R2 turn it (the towns). Elsewhere the stick and triggers keep their normal use."
 resolver = "declarative"
 save_compatibility = "shared"
 
@@ -13,7 +13,7 @@ game_id = "SLUS-00726"
 [[feature]]
 id = "camera"
 name = "Right-stick camera"
-description = "Right stick left and right turns the camera around Musashi, faster the further it is pushed. Up and down tilts the view. Works only where L2 and R2 turn the camera. Off keeps the original controls."
+description = "Right stick left and right turns the camera around Musashi, up and down tilts the view, faster the further it is pushed. L2 zooms in and R2 zooms out, faster the further the trigger is pressed. Works only where L2 and R2 turn the camera; there L2 and R2 no longer turn it. Off keeps the original controls."
 group = "Controls"
 channel = "experimental"
 default_enabled = false
@@ -26,18 +26,6 @@ description = "On: pushing the stick up tilts the view down."
 group = "Controls"
 type = "boolean"
 default = "false"
-
-[[option]]
-feature = "camera"
-id = "low_angle_distance"
-label = "Low-angle distance"
-description = "How close the camera comes when tilted all the way down, in percent of the normal distance. Lower is closer, over the shoulder. It never comes closer than the game can draw Musashi."
-group = "Controls"
-type = "integer"
-min = 10
-max = 100
-step = 5
-default = 25
 
 [[plugin]]
 feature = "camera"
