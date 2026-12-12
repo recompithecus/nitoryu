@@ -10,9 +10,9 @@
  * The rest of the widening is per-game config in game.toml [widescreen] and
  * the plugin pieces below: an entry hook on the object visibility test,
  * guarded instruction hooks on every area overlay's terrain screen-X rejects,
- * and a wrap of the map-tile overlays' terrain footprint function. Each is
- * identity while the display aspect is 4:3: the live widescreen margin is
- * then 0.
+ * a wrap of the map-tile overlays' terrain footprint function, and a VBlank
+ * pass that docks the HUD. Each is identity while the display aspect is 4:3:
+ * the live widescreen margin is then 0.
  */
 #include "mod_plugins.h"
 #include "cpu_state.h"
@@ -106,6 +106,39 @@ static int bfm_footprint_wrap(CPUState* cpu) {
 }
 
 /*
+ * The field HUD (HP/BP gauge and digits bottom left; money, Fusion, day and
+ * the portrait bottom right) is persistent GPU packets in two fixed slot
+ * arrays in main RAM, one per display buffer: 80 slots of 0x14 bytes from
+ * 0x800A4F48 and from 0x800A5588 (rects 0x60/0x64 and 8x8 sprites 0x74;
+ * screen X is centred on 0, the 4:3 picture spans -160..160). Story scenes
+ * park the HUD 55 pixels down and outwards, just past the 4:3 edges, which a
+ * wide view would show. Each VBlank the plugin marks every HUD rect/sprite in
+ * those arrays as left-edge HUD (X < 0) or right-edge HUD (X >= 0); the
+ * native-wide compositor then moves it by the live reveal to the wide
+ * picture's edge. The HUD keeps its shape and docks to the wide corners, and
+ * a parked HUD stays past the edge at every aspect. The tags change no guest
+ * state and are inert at 4:3.
+ */
+#define BFM_HUD_SLOT_SIZE 0x14u
+#define BFM_HUD_SLOTS 80u
+static const uint32_t k_hud_arrays[2] = {0x800A4F48u, 0x800A5588u};
+
+static void bfm_tag_hud(void) {
+    if (psx_mod_widescreen_view_x_margin() <= 0) return;
+    for (unsigned a = 0; a < 2; ++a) {
+        for (uint32_t i = 0; i < BFM_HUD_SLOTS; ++i) {
+            const uint32_t packet = k_hud_arrays[a] + i * BFM_HUD_SLOT_SIZE;
+            const uint32_t words = psx_mod_read_word(packet) >> 24;
+            const uint32_t op = psx_mod_read_word(packet + 4u) >> 24;
+            if (words < 3u || words > 4u || op < 0x60u || op > 0x7Fu) continue;
+            const int32_t x = (int16_t)psx_mod_read_half(packet + 8u);
+            if (x < -1024 || x > 1023) continue;
+            psx_mod_tag_hud_primitive(packet, x < 0 ? -1 : 1);
+        }
+    }
+}
+
+/*
  * Terrain screen-X rejects in the area overlays. Every area overlay's terrain
  * renderer (map-tile, part-list and light variants; 140 of the 218 code
  * binaries) projects a block's or polygon's corners and drops it when its
@@ -181,6 +214,7 @@ PSX_MOD_CONSTRUCTOR(bfm_register_widescreen_plugin) {
                                              bfm_widescreen_activate);
     (void)psx_mod_register_function_entry_plugin(
         "bfm.widescreen", BFM_VISIBLE_TEST, bfm_visible_test_entry);
+    (void)psx_mod_register_vblank_plugin("bfm.widescreen", bfm_tag_hud);
     for (unsigned i = 0; i < sizeof k_footprints / sizeof k_footprints[0]; ++i)
         (void)psx_mod_register_function_override(
             "bfm.widescreen:footprint", k_footprints[i], bfm_footprint_wrap,
