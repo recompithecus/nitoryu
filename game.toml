@@ -51,6 +51,19 @@ aspect_ratio = "4:3"
 [controller]
 default_mode = "digital"
 
+# Widescreen (Hor+), owned by the default-off mod package
+# brave-fencer-musashi.enhancement.widescreen (src/mods/bfm_widescreen_plugin.c).
+# Every key here is inert while the display aspect is 4:3, so with the
+# package off the game runs the original 4:3 path.
+[widescreen]
+# Native-wide: the projection is unchanged and the GPU draws the extra
+# columns into a wider surface, so characters and the HUD keep their shape.
+native_wide = true
+# The game draws its world with the GTE; a frame that projects vertices is a
+# gameplay frame and presents wide. Frames without projection (title cards,
+# save screens) and movies stay 4:3 with side bars.
+gte_game_mode = true
+
 # Online mount gate: digests + track count + optional TOC fingerprint
 # (see docs/NETPLAY.md).
 [netplay]
