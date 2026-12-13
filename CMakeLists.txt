@@ -38,6 +38,11 @@ psxrecomp_add_game_runtime(psx-runtime
     PRELOADED_MODS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mods/preloaded"
 )
 
+# Trusted mod plugins, selected by the packages under mods/preloaded/packages.
+# Each is inert unless the launcher enables its feature.
+target_sources(psx-runtime PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/mods/bfm_widescreen_plugin.c")
+
 # Stage runtime configs next to the exe for direct build/ launches. Only copy
 # files that exist — never fail POST_BUILD when game_options.toml is absent.
 foreach(_PSX_RUNTIME_CONFIG game.toml game_options.toml)
